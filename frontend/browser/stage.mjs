@@ -36,6 +36,8 @@ for (const file of [
   "browser/engine.mjs",
   "browser/extract.js",
   "browser/assets.mjs",
+  "browser/Cloud.tsx",
+  "browser/cloudData.ts",
   "browser/session.ts",
   "browser/hooks.ts",
   "browser/serve.mjs",

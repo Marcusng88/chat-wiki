@@ -1,6 +1,6 @@
 # Chat-Wiki
 
-**[Open Chat-Wiki](https://chatwiki.vercel.app/)** · No signup, API key or setup. Your documents stay in this browser.
+**[Open Chat-Wiki](https://chatwiki.vercel.app/)** · No signup, API key or setup. Files stay on your device. Encrypted cloud saves are optional.
 
 Ask questions across documents, review conflicting claims and open the passages behind each answer. The public build uses the original Next.js workspace, upload panel, wiki tabs, OpenUI cards and inline review controls. AI runs on the visitor's CPU.
 
@@ -10,6 +10,19 @@ Ask questions across documents, review conflicting claims and open the passages 
 <summary>View the document library and chat workspace</summary>
 
 ![The document workspace shows the sample library, file upload area and suggested questions.](docs/screenshots/document-workspace.png)
+
+</details>
+
+## Optional cloud storage
+
+Choose **Cloud** and **Enable cloud saves** to create a private copy on Neon Postgres. Save extracted text, decisions and chat history. Original uploads stay on your device. With cloud saves enabled, searches across the built-in examples send a MiniLM query vector to PostgreSQL. The pgvector extension ranks six sample passages. If you add a document or the service fails, ranking runs in the browser.
+
+The browser encrypts the copy before upload and keeps the key in this browser profile. **Restore** replaces local work. **Delete cloud copy** stops syncing and removes the server copy. Local reset and disconnect are separate actions. Clearing site data loses the key. Each copy is limited to 260 KB and expires seven days after the last save. If the connection fails, the app still works locally. See [setup and tests](neon/README.md).
+
+<details>
+<summary>View the cloud save and restore controls</summary>
+
+![Cloud storage dialog after saving to Neon](docs/neon-workspace.png)
 
 </details>
 

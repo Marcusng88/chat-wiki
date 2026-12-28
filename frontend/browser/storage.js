@@ -39,7 +39,15 @@ export const initial = () => ({
   decisions: {},
   history: [],
 });
-export async function open() {
+// A fast click on Cloud can race initial library creation on a new profile.
+// Share only the in-flight read. Later calls always read the latest revision.
+let openingLibrary;
+export function open() {
+  return (openingLibrary ??= readLibrary().finally(() => {
+    openingLibrary = undefined;
+  }));
+}
+async function readLibrary() {
   store = createStore("chat-wiki-frontend-v1", "sqlite");
   SQL = await init({ locateFile: (f) => "/" + f });
   const saved = await get(key, store);
@@ -86,6 +94,7 @@ export async function save(state) {
       },
       store,
     );
+    window.dispatchEvent(new Event("workspace-change"));
     return { ...state, rev };
   } finally {
     db.close();

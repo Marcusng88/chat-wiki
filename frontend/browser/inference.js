@@ -33,13 +33,17 @@ async function embed(text) {
 }
 self.onmessage = async ({ data }) => {
   try {
-    if (data.task === "rank" || data.task === "embed") {
+    if (["rank","embed","queryVector"].includes(data.task)) {
       status("Loading MiniLM");
       encoder ??= await pipeline(
         "feature-extraction",
         "mini",
         options("MiniLM"),
       );
+      if (data.task === "queryVector") {
+        self.postMessage({result:Array.from(await embed(data.q))});
+        return;
+      }
       const query = data.task === "rank" ? await embed(data.q) : null;
       const scores = [];
       for (const p of data.passages) {

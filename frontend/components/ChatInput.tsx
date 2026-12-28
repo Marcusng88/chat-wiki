@@ -38,7 +38,7 @@ export default function ChatInput({ onSend, isStreaming, pendingHITL, readyCount
 
   return (
     <div className="chat-input-wrap">
-      {browserMode && <div className="local-info" role="status">{status || (keyword ? 'Keyword search · exact passages' : 'Saved in this browser · Local AI downloads ~143 MB on first use')}</div>}
+      {browserMode && <div className="local-info" role="status">{status || (keyword ? 'Keyword search · exact passages' : 'Local AI downloads ~143 MB on first use')}</div>}
       <div className={`chat-input${isStreaming || pendingHITL ? ' disabled' : ''}`}>
         <textarea
           ref={taRef}

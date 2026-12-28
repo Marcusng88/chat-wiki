@@ -6,6 +6,7 @@ import { HITLPayloadSchema } from "@/lib/contract/hitl";
 import { fileTypeFromExtension } from "@/lib/types";
 import { open, initial, save, source } from "./storage";
 import {
+  seeds,
   chunk,
   conflicts,
   refKey,
@@ -105,6 +106,20 @@ function infer(data) {
   });
 }
 const markdown = (s) => s.replace(/([\\\[\]()*_!`<>])/g, "\\$1");
+async function rankPassages(q,parts) {
+  if (localStorage.getItem("demo.cloud.v1") && state.docs.every(doc=>seeds.some(([title,raw])=>doc.title===title && doc.raw===raw))) {
+    try {
+      const vector=await infer({task:"queryVector",q});
+      const response=await fetch("/api/workspace",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json","X-Workspace":"1"},body:JSON.stringify({op:"rank",vector}),signal:AbortSignal.timeout(4500)});
+      if(response.ok){
+        const {rows}=await response.json();
+        const scores=parts.map(p=>rows.find(row=>row.passage===p.text)?.score);
+        if(scores.every(Number.isFinite))return scores;
+      }
+    } catch { /* If the network fails, run the same comparison on device. */ }
+  }
+  return infer({task:"rank",q,passages:parts});
+}
 async function wiki(d) {
   const context = d.raw.slice(0, 1200);
   let summary = await infer({ task: "summary", context });
@@ -351,7 +366,7 @@ async function answer(turn) {
     const direct = reviewFor(unresolved, hits, state.decisions);
     if (direct) return review(direct, turn);
     try {
-      turn.scores ??= await infer({ task: "rank", q, passages: parts });
+      turn.scores ??= await rankPassages(q,parts);
       hits = search(parts, q, turn.scores);
       const semantic = reviewFor(unresolved, hits, state.decisions);
       if (semantic) return review(semantic, turn);

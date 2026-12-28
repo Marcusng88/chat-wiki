@@ -8,6 +8,7 @@ import { useConfirm } from '@/lib/hooks/useConfirm'
 import { account, browserMode, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
+import Cloud from '../browser/Cloud'
 import ThemeToggle from './ThemeToggle'
 import ConfirmDialog from './ConfirmDialog'
 import { Menu, Eye, LogOut } from './Icons'
@@ -143,6 +144,7 @@ function AppHeader() {
       <div className="spacer" />
 
       <div className="header-actions">
+        {browserMode && <Cloud />}
         <ThemeToggle />
 
         {browserMode ? <button className="ghost-btn" onClick={handleSignOut} title="Restore sample documents">Reset</button> :
