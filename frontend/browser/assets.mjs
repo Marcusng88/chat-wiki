@@ -7,7 +7,6 @@ const hf = "node_modules/@huggingface/transformers/dist/";
 for (const file of [
   "browser/inference.js",
   "LICENSE",
-  "node_modules/sql.js/dist/sql-wasm-browser.wasm",
   "node_modules/pdfjs-dist/build/pdf.worker.min.mjs",
   "node_modules/tesseract.js/dist/worker.min.js",
   "node_modules/tesseract.js-core/tesseract-core-lstm.wasm.js",

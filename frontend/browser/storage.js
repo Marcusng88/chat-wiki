@@ -1,10 +1,6 @@
-import init from "sql.js/dist/sql-wasm-browser.js";
-import { createStore, get, update } from "idb-keyval";
+import { get, set, flush } from "./cloudData";
 import { seeds, chunk, words } from "./engine.mjs";
 import { fileTypeFromExtension, DOCUMENT_STATUS } from "../lib/types";
-let store;
-const key = "library";
-let SQL;
 export function source(title, raw) {
   if (!raw.trim() || raw.length > 30000 || raw.includes("\0"))
     throw Error("Use 1–30,000 characters of plain text per source.");
@@ -39,64 +35,21 @@ export const initial = () => ({
   decisions: {},
   history: [],
 });
-// A fast click on Cloud can race initial library creation on a new profile.
-// Share only the in-flight read. Later calls always read the latest revision.
-let openingLibrary;
-export function open() {
-  return (openingLibrary ??= readLibrary().finally(() => {
-    openingLibrary = undefined;
-  }));
+// Attachments live only in memory. Persist extracted text and review state.
+export async function open() {
+  const docs = get("docs");
+  if (!docs) return save(initial());
+  return {
+    docs,
+    history: get("history") ?? [],
+    decisions: get("decisions") ?? {},
+    originals: {},
+  };
 }
-async function readLibrary() {
-  store = createStore("chat-wiki-frontend-v1", "sqlite");
-  SQL = await init({ locateFile: (f) => "/" + f });
-  const saved = await get(key, store);
-  if (!saved) return save(initial());
-  const db = new SQL.Database(saved.bytes);
-  try {
-    const rows = (table) =>
-      (
-        db.exec("SELECT data FROM " + table + " ORDER BY rowid")[0]?.values ||
-        []
-      ).map(([v]) => JSON.parse(v));
-    return {
-      docs: rows("documents"),
-      history: rows("history"),
-      decisions: Object.fromEntries(rows("decisions")),
-      rev: saved.rev,
-      originals: saved.originals,
-    };
-  } finally {
-    db.close();
-  }
-}
-// A fresh snapshot also removes deleted text from SQLite free pages.
 export async function save(state) {
-  const db = new SQL.Database();
-  try {
-    for (const [table, rows] of Object.entries({
-      documents: state.docs,
-      history: state.history,
-      decisions: Object.entries(state.decisions),
-    })) {
-      db.run("CREATE TABLE " + table + " (data TEXT NOT NULL)");
-      for (const row of rows)
-        db.run("INSERT INTO " + table + " VALUES (?)", [JSON.stringify(row)]);
-    }
-    const rev = crypto.randomUUID(),
-      bytes = db.export();
-    await update(
-      key,
-      (prev) => {
-        if (prev?.rev !== state.rev)
-          throw Error("Library changed in another tab. Reload to continue.");
-        return { bytes, rev, originals: state.originals };
-      },
-      store,
-    );
-    window.dispatchEvent(new Event("workspace-change"));
-    return { ...state, rev };
-  } finally {
-    db.close();
-  }
+  set("docs", state.docs);
+  set("history", state.history);
+  set("decisions", state.decisions);
+  await flush();
+  return state;
 }

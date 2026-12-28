@@ -16,6 +16,7 @@ import {
   verify,
   inSource,
 } from "./engine.mjs";
+import {resetWorkspace} from "./cloudData";
 import { extract } from "./extract";
 
 let state, opening, worker, pending;
@@ -47,7 +48,7 @@ export function start() {
       useChatStore.setState({ messages: state.history });
     })
     .catch((e) => {
-      status("Cannot open SQLite. Enable IndexedDB and reload. " + e.message);
+      status("Could not load your cloud library. " + e.message);
     }));
 }
 // Serialize inference, source mutations and history writes for a single tab.
@@ -107,7 +108,7 @@ function infer(data) {
 }
 const markdown = (s) => s.replace(/([\\\[\]()*_!`<>])/g, "\\$1");
 async function rankPassages(q,parts) {
-  if (localStorage.getItem("demo.cloud.v1") && state.docs.every(doc=>seeds.some(([title,raw])=>doc.title===title && doc.raw===raw))) {
+  if (state.docs.every(doc=>seeds.some(([title,raw])=>doc.title===title && doc.raw===raw))) {
     try {
       const vector=await infer({task:"queryVector",q});
       const response=await fetch("/api/workspace",{method:"POST",credentials:"omit",headers:{"Content-Type":"application/json","X-Workspace":"1"},body:JSON.stringify({op:"rank",vector}),signal:AbortSignal.timeout(4500)});
@@ -236,9 +237,8 @@ export const deleteDocument = (id) =>
   });
 export const reset = () =>
   enqueue(async () => {
-    await commit(initial());
     release();
-    location.reload();
+      await resetWorkspace();
   });
 export const clearHistory = () =>
   enqueue(async () => {

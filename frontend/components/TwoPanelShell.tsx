@@ -8,7 +8,7 @@ import { useConfirm } from '@/lib/hooks/useConfirm'
 import { account, browserMode, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
-import Cloud from '../browser/Cloud'
+import Cloud, {Workspace} from '../browser/Cloud'
 import ThemeToggle from './ThemeToggle'
 import ConfirmDialog from './ConfirmDialog'
 import { Menu, Eye, LogOut } from './Icons'
@@ -106,7 +106,7 @@ function AppHeader() {
   const handleSignOut = useCallback(async () => {
     setMenuOpen(false)
     const ok = await requestConfirm(browserMode ? {
-      title: 'Reset this browser?',
+      title: 'Reset this cloud workspace?',
       message: 'Remove your documents, chat and review decisions. Restore the two sample files. Model downloads stay cached.',
       confirmText: 'Reset library',
       danger: true,
@@ -187,6 +187,10 @@ function AppHeader() {
 // ── TwoPanelShell ─────────────────────────────────────────────────────────────
 
 export default function TwoPanelShell() {
+  return browserMode ? <Workspace><Content /></Workspace> : <Content />
+}
+
+function Content() {
   const { isMobileDrawerOpen, setMobileDrawerOpen, leftCollapsed, setLeftCollapsed } =
     useUIStore()
 

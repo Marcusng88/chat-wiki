@@ -1,6 +1,6 @@
 # Chat-Wiki
 
-**[Open Chat-Wiki](https://chatwiki.vercel.app/)** · No signup, API key or setup. Files stay on your device. Encrypted cloud saves are optional.
+**[Open Chat-Wiki](https://chatwiki.vercel.app/)** · No signup, API key or setup. Encrypted cloud saves are automatic.
 
 Ask questions across documents, review conflicting claims and open the passages behind each answer. The public build uses the original Next.js workspace, upload panel, wiki tabs, OpenUI cards and inline review controls. AI runs on the visitor's CPU.
 
@@ -13,16 +13,16 @@ Ask questions across documents, review conflicting claims and open the passages 
 
 </details>
 
-## Optional cloud storage
+## Automatic cloud storage
 
-Choose **Cloud** and **Enable cloud saves** to create a private copy on Neon Postgres. Save extracted text, decisions and chat history. Original uploads stay on your device. With cloud saves enabled, searches across the built-in examples send a MiniLM query vector to PostgreSQL. The pgvector extension ranks six sample passages. If you add a document or the service fails, ranking runs in the browser.
+The public app opens an encrypted Neon Postgres workspace without signup. The workspace saves extracted text, chat and review decisions. Original attachments stay in tab memory. MiniLM runs in the browser. For the built-in sample library, Neon ranks passages with pgvector using the query embedding. Uploaded documents use on-device ranking.
 
-The browser encrypts the copy before upload and keeps the key in this browser profile. **Restore** replaces local work. **Delete cloud copy** stops syncing and removes the server copy. Local reset and disconnect are separate actions. Clearing site data loses the key. Each copy is limited to 260 KB and expires seven days after the last save. If the connection fails, the app still works locally. See [setup and tests](neon/README.md).
+Your browser keeps the guest key and interface preferences. Workspace data loads from Neon on every visit. Clearing site data loses access. Use separate profiles on shared devices. The total limit is 260 KB before encryption. Workspaces expire seven days after the last save. An internet connection is required. If saving fails, keep the tab open and retry. [Deployment and tests](neon/README.md)
 
 <details>
-<summary>View the cloud save and restore controls</summary>
+<summary>View a workspace restored from Neon</summary>
 
-![Cloud storage dialog after saving to Neon](docs/neon-workspace.png)
+![Restored workspace in a fresh browser profile](docs/neon-workspace.png)
 
 </details>
 
@@ -34,7 +34,7 @@ The browser encrypts the copy before upload and keeps the key in this browser pr
 4. Let ingestion finish. Choose **Check for conflicts**, then ask “What is the Skylark access code?” The earlier decision cannot suppress this review. **Skip** keeps both sources. **Change something** sends a note for this turn.
 5. Open a document to inspect **Wiki**, **Raw** and **Metadata**. Use the **AI answer** switch to search by keyword without generating an answer. Reload to check persistence. **New chat** keeps the library. **Reset** restores the sample pair.
 
-## What runs locally
+## Processing and storage
 
 | Feature | Browser implementation |
 |---|---|
@@ -42,9 +42,9 @@ The browser encrypts the copy before upload and keeps the key in this browser pr
 | Retrieval | Keyword ranking over original passages. AI mode combines this with [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) cosine similarity. Click a citation to verify its exact text and position. |
 | Answers and wiki | [FLAN-T5 small](https://huggingface.co/Xenova/flan-t5-small) generates answers and summaries. Both quantized models use Apache-2.0 weights and single-threaded WebAssembly through Transformers.js. The app formats results with OpenUI. |
 | Review | Rules compare values in similarly worded statements. Each decision belongs to the exact source set and passages. Compatible claims may trigger a review. Paraphrases may escape detection. |
-| Persistence | SQLite via sql.js in IndexedDB, scoped to this browser profile and origin. Tabs in the same profile share data. Clearing site data removes the library. |
+| Persistence | Encrypted workspace on Neon with revision checks. |
 
-Use a recent desktop browser with WebAssembly SIMD and IndexedDB. The first full AI operation downloads about 143 MB before compression. Model files come from the same site and can stay cached after reset. No external database, server-side inference, API charges or paid plan is required.
+Use a recent desktop browser with WebAssembly SIMD and site data enabled. The first full AI operation downloads about 143 MB before compression. Model files come from the same site and can stay cached after reset. The demo uses Neon for storage and runs inference on your device.
 
 Use short English documents. Each file can contain up to 5 MiB, 30,000 characters and 250 passages. The library holds 16 files and 400 passages total. PDF extraction supports up to 20 pages. Image inputs support PNG, JPEG or WebP up to 12 megapixels. OCR can misread text and cannot describe a diagram. Keep your original files.
 
@@ -52,9 +52,9 @@ The small model uses at most 1,200 characters from three passages for answers or
 
 Search is lexical and independent of generation. Application code selects OpenUI card types. Open-ended tool use, model-designed charts and semantic conflict classification belong to the hosted agent.
 
-## Run offline
+## Build the demo
 
-See [browser build and tests](frontend/browser/README.md) for the one-time online build, offline loopback server and clean-browser test commands. The browser target uses build-time adapters for the existing components. The authenticated app keeps its Supabase proxy and API client.
+See the [browser build instructions](frontend/browser/README.md) and [Neon setup](neon/README.md).
 
 ## Original hosted configuration
 
