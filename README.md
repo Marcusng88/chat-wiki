@@ -4,6 +4,15 @@
 
 Ask questions across documents, review conflicting claims and open the passages behind each answer. The public build uses the original Next.js workspace, upload panel, wiki tabs, OpenUI cards and inline review controls. AI runs on the visitor's CPU.
 
+[![Chat Wiki compares two launch dates from the field guide and flight bulletin and asks the reader which source to use.](docs/screenshots/source-review.png)](https://chatwiki.vercel.app/)
+
+<details>
+<summary>View the document library and chat workspace</summary>
+
+![The document workspace shows the sample library, file upload area and suggested questions.](docs/screenshots/document-workspace.png)
+
+</details>
+
 ## Try it
 
 1. Pick **When is the Aurora launch?** The two sample sources give different dates.
