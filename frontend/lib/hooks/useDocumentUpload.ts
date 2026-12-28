@@ -20,6 +20,7 @@ export function useDocumentUpload() {
         status: 'uploading',
         progress: 0,
         hasConflict: false,
+        scanned: false,
         pages: 1,
         addedAt: 'just now',
         size: file.size ? `${(file.size / 1024).toFixed(0)} KB` : '— KB',

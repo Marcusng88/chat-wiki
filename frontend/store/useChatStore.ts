@@ -1,7 +1,7 @@
 'use client'
 
 import { create } from 'zustand'
-import { createClient } from '@/lib/supabase'
+import { newThread } from '@/lib/session'
 import type { AgentMessage, Block, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
 import type { ChatAction } from '@/lib/contract/events'
 
@@ -262,10 +262,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
     }),
 
   clearMessages: async () => {
-    const supabase = createClient()
-    const { data: { session } } = await supabase.auth.getSession()
-    const userId = session?.user?.id ?? 'anon'
-    set({ messages: [], threadId: `${userId}-${Date.now()}`, pendingHITL: false })
+    const threadId = await newThread()
+    set({ ...initialState, threadId })
   },
 
   setThreadId: (id) => set({ threadId: id }),

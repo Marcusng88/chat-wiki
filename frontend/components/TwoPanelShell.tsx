@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { useChatStore } from '@/store/useChatStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
-import { createClient } from '@/lib/supabase'
+import { account, browserMode, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
 import ThemeToggle from './ThemeToggle'
@@ -87,10 +87,9 @@ function AppHeader() {
   const requestConfirm = useConfirm()
 
   useEffect(() => {
-    const supabase = createClient()
-    supabase.auth.getUser().then(({ data }) => {
-      setUserEmail(data.user?.email ?? null)
-      if (data.user?.id) setThreadId(`${data.user.id}-${Date.now()}`)
+    account().then((user) => {
+      setUserEmail(user?.email ?? null)
+      if (user?.id) setThreadId(`${user.id}-${Date.now()}`)
     })
   }, [setThreadId])
 
@@ -105,16 +104,20 @@ function AppHeader() {
 
   const handleSignOut = useCallback(async () => {
     setMenuOpen(false)
-    const ok = await requestConfirm({
+    const ok = await requestConfirm(browserMode ? {
+      title: 'Reset this browser?',
+      message: 'Remove your documents, chat and review decisions. Restore the two sample files. Model downloads stay cached.',
+      confirmText: 'Reset library',
+      danger: true,
+    } : {
       title: 'Sign out?',
       message: `You'll need to sign back in to see your library. Your files and chats stay safe.`,
       confirmText: 'Sign out',
       cancelText: 'Stay',
     })
     if (!ok) return
-    const supabase = createClient()
-    await supabase.auth.signOut()
-    router.push('/sign-in')
+    await signOut()
+    if (!browserMode) router.push('/sign-in')
   }, [requestConfirm, router])
 
   return (
@@ -142,6 +145,7 @@ function AppHeader() {
       <div className="header-actions">
         <ThemeToggle />
 
+        {browserMode ? <button className="ghost-btn" onClick={handleSignOut} title="Restore sample documents">Reset</button> :
         <div className="account-wrap" ref={menuRef}>
           <button
             className={`account-btn${menuOpen ? ' open' : ''}`}
@@ -172,7 +176,7 @@ function AppHeader() {
               </button>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </header>
   )

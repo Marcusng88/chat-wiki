@@ -5,12 +5,14 @@ import { useDocumentStore } from '@/store/useDocumentStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
 import { useChat } from '@/lib/hooks/useChat'
+import { browserMode } from '@/lib/session'
 import { DOCUMENT_STATUS } from '@/lib/types'
 import MessageItem from './MessageItem'
 import ChatInput from './ChatInput'
 import { Plus, Sparkle } from './Icons'
 
 const STARTERS = [
+  ...(browserMode ? ['When is the Aurora launch?'] : []),
   'Summarize my sources',
   'List my sources',
   'Give me the key takeaways for a random source',
@@ -19,7 +21,7 @@ const STARTERS = [
 export default function ChatPanel() {
   const { messages, isStreaming, pendingHITL, clearMessages } = useChatStore()
   const { documents, openDocument } = useDocumentStore()
-  const { setLeftCollapsed } = useUIStore()
+  const { setLeftCollapsed, setMobileDrawerOpen } = useUIStore()
   const chat = useChat()
   const requestConfirm = useConfirm()
   const bodyRef = useRef<HTMLDivElement>(null)
@@ -28,10 +30,14 @@ export default function ChatPanel() {
     if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [messages, isStreaming])
 
-  const openDoc = useCallback((id: string) => {
+  const openDoc = useCallback((target: string) => {
+    const [id, start, size] = browserMode ? target.split('|') : [target]
+    const raw = useDocumentStore.getState().documents.find(d=>d.id===id)?.raw
+    useUIStore.setState({highlight: raw && size ? {id, start:Number(start), text:raw.slice(Number(start),Number(start)+Number(size))} : null})
     setLeftCollapsed(false)
     openDocument(id)
-  }, [setLeftCollapsed, openDocument])
+    if (browserMode && window.innerWidth <= 880) setMobileDrawerOpen(true)
+  }, [setLeftCollapsed, setMobileDrawerOpen, openDocument])
 
   const send = useCallback((text: string) => {
     const t = text.trim()

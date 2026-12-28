@@ -1,10 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useUIStore } from '@/store/useUIStore'
 import type { Document } from '@/lib/types'
 import { Back } from './Icons'
 import Markdown from './Markdown'
 import { getDocumentRaw } from '@/lib/api'
+import { browserMode, generateWiki } from '@/lib/session'
 
 const FILE_LABEL: Record<string, string> = {
   pdf: 'PDF', md: 'MD', txt: 'TXT', pptx: 'PPT', img: 'IMG',
@@ -19,6 +21,14 @@ export default function DetailView({ doc, onBack }: Props) {
   const [tab, setTab] = useState<'wiki' | 'raw' | 'meta'>('wiki')
   const [rawText, setRawText] = useState<string | null>(null)
   const [rawLoading, setRawLoading] = useState(false)
+  const mark = useUIStore(s => s.highlight)
+  const cited = mark?.id === doc.id && doc.raw?.slice(mark.start,mark.start+mark.text.length) === mark.text ? mark : null
+  useEffect(() => {
+    if (cited) {
+      setRawText(doc.raw ?? '')
+      setTab('raw')
+    }
+  }, [cited, doc.raw])
 
   function openRaw() {
     setTab('raw')
@@ -46,7 +56,7 @@ export default function DetailView({ doc, onBack }: Props) {
       </div>
 
       <div className="detail-tabs">
-        <button className={`detail-tab${tab === 'wiki' ? ' active' : ''}`} onClick={() => setTab('wiki')}>Wiki</button>
+        <button className={`detail-tab${tab === 'wiki' ? ' active' : ''}`} onClick={() => {setTab('wiki'); void generateWiki?.(doc.id)}}>Wiki</button>
         <button className={`detail-tab${tab === 'raw' ? ' active' : ''}`} onClick={openRaw}>Raw</button>
         <button className={`detail-tab${tab === 'meta' ? ' active' : ''}`} onClick={() => setTab('meta')}>Metadata</button>
       </div>
@@ -60,7 +70,7 @@ export default function DetailView({ doc, onBack }: Props) {
             {(doc.status.startsWith('failed_') || doc.status === 'failed' || doc.status === 'unsupported')
               ? 'Wiki not generated — ingestion failed.'
               : doc.status === 'ready'
-                ? 'Wiki page missing — re-ingest to regenerate.'
+                ? browserMode ? 'Preparing a local summary…' : 'Wiki page missing — re-ingest to regenerate.'
                 : 'Wiki generation in progress…'}
           </div>
         )}
@@ -71,7 +81,7 @@ export default function DetailView({ doc, onBack }: Props) {
               {rawLoading
                 ? 'Loading…'
                 : rawText
-                  ? rawText
+                  ? cited ? <>{rawText.slice(0,cited.start)}<mark ref={el=>{if(el)requestAnimationFrame(()=>el.scrollIntoView({block:'center'}))}}>{cited.text}</mark>{rawText.slice(cited.start+cited.text.length)}</> : rawText
                   : '— no raw text available —'}
             </div>
           </>

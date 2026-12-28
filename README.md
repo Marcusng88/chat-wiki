@@ -1,12 +1,44 @@
 # Chat-Wiki
 
-**Turn a pile of documents into a chat-able, self-organizing knowledge base — one that knows when its own sources disagree and asks you which to trust.**
+**[Open Chat-Wiki](https://chatwiki.vercel.app/)** · No signup, API key or setup. Your documents stay in this browser.
 
-Upload your PDFs, slides, notes, and images. chat-wiki extracts them, builds a searchable wiki and topic index automatically, and lets you ask questions in plain language. When two of your documents contradict each other, it doesn't quietly pick one — it pauses, shows you the conflict, and lets you decide.
+Ask questions across documents, review conflicting claims and open the passages behind each answer. The public build uses the original Next.js workspace, upload panel, wiki tabs, OpenUI cards and inline review controls. AI runs on the visitor's CPU.
 
----
+## Try it
 
-## Demo
+1. Pick **When is the Aurora launch?** The two sample sources give different dates.
+2. Select **Flight bulletin.txt** and **Use this one**. Compare the generated answer with the quoted evidence. Click a citation to highlight the original text in **Raw**.
+3. Drop two new files into **Sources**. Put `The Skylark access code is BERYL-726.` in one and `The Skylark access code is MICA-415.` in the other.
+4. Let ingestion finish. Choose **Check for conflicts**, then ask “What is the Skylark access code?” The earlier decision cannot suppress this review. **Skip** keeps both sources. **Change something** sends a note for this turn.
+5. Open a document to inspect **Wiki**, **Raw** and **Metadata**. Use the **AI answer** switch to search by keyword without generating an answer. Reload to check persistence. **New chat** keeps the library. **Reset** restores the sample pair.
+
+## What runs locally
+
+| Feature | Browser implementation |
+|---|---|
+| Ingestion | PDF.js for PDF text, slide XML for PPTX, UTF-8 for text and Markdown, English Tesseract OCR for images and textless pages. |
+| Retrieval | Keyword ranking over original passages. AI mode combines this with [all-MiniLM-L6-v2](https://huggingface.co/Xenova/all-MiniLM-L6-v2) cosine similarity. Click a citation to verify its exact text and position. |
+| Answers and wiki | [FLAN-T5 small](https://huggingface.co/Xenova/flan-t5-small) generates answers and summaries. Both quantized models use Apache-2.0 weights and single-threaded WebAssembly through Transformers.js. The app formats results with OpenUI. |
+| Review | Rules compare values in similarly worded statements. Each decision belongs to the exact source set and passages. Compatible claims may trigger a review. Paraphrases may escape detection. |
+| Persistence | SQLite via sql.js in IndexedDB, scoped to this browser profile and origin. Tabs in the same profile share data. Clearing site data removes the library. |
+
+Use a recent desktop browser with WebAssembly SIMD and IndexedDB. The first full AI operation downloads about 143 MB before compression. Model files come from the same site and can stay cached after reset. No external database, server-side inference, API charges or paid plan is required.
+
+Use short English documents. Each file can contain up to 5 MiB, 30,000 characters and 250 passages. The library holds 16 files and 400 passages total. PDF extraction supports up to 20 pages. Image inputs support PNG, JPEG or WebP up to 12 megapixels. OCR can misread text and cannot describe a diagram. Keep your original files.
+
+The small model uses at most 1,200 characters from three passages for answers or the opening text for summaries. Generation stops at 48 tokens. A conservative text check can reject valid paraphrases. If the wording does not occur in the source context, the app shows retrieved evidence for answers and MiniLM-selected excerpts for wiki summaries. Matching words alone cannot prove a claim. Check the cited text.
+
+Search is lexical and independent of generation. Application code selects OpenUI card types. Open-ended tool use, model-designed charts and semantic conflict classification belong to the hosted agent.
+
+## Run offline
+
+See [browser build and tests](frontend/browser/README.md) for the one-time online build, offline loopback server and clean-browser test commands. The browser target uses build-time adapters for the existing components. The authenticated app keeps its Supabase proxy and API client.
+
+## Original hosted configuration
+
+The videos, architecture and setup below cover the full Next.js and FastAPI configuration. It uses Supabase Auth, Storage, Postgres with pgvector and hosted OpenAI models. Running that configuration needs separate credentials and may incur provider charges.
+
+## Full-stack walkthroughs
 
 Three short clips walk through the product end to end.
 
@@ -91,7 +123,7 @@ A short rationale for the bigger architectural decisions lives in **[docs/ARCHIT
 
 ---
 
-## Getting started
+## Full-stack setup
 
 ### Prerequisites
 - **Node 20+** and **pnpm**
@@ -133,12 +165,12 @@ LANGSMITH_PROJECT=chat-wiki
 ### 3. Frontend
 ```bash
 cd frontend
-cp .env.example .env        # fill in the values below
+# Create .env.local with the three public values below
 pnpm install
 pnpm dev                    # serves on http://localhost:3000
 ```
 
-`.env`:
+`.env.local`:
 ```
 NEXT_PUBLIC_SUPABASE_URL=
 NEXT_PUBLIC_SUPABASE_ANON_KEY=

@@ -19,6 +19,7 @@
 
 # production
 /build
+/.browser-build/
 
 # misc
 .DS_Store

@@ -1,4 +1,25 @@
 /* ── Chat input ── */
+.local-info {
+  color: var(--text-secondary);
+  font-size: 11px;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.chat-input-bottom .ghost-btn { font-size: 10px; padding: 4px 6px; }
+.chat-input-bottom .ghost-btn[aria-pressed=true] { color: var(--accent); }
+@media (max-width: 560px) {
+  .chat-panel:has(.local-info) .chat-body { padding: 14px; }
+  .chat-panel:has(.local-info) .chat-empty { padding: 12px 0; }
+  .chat-panel:has(.local-info) .suggestion-chip { white-space: normal; text-align: left; }
+  .chat-panel:has(.local-info) .ce-cap { letter-spacing: 0; }
+  .chat-panel:has(.local-info) .msg-bubble { max-width: 100%; }
+  .app-header:has(.header-actions > .ghost-btn) { padding: 0 10px; }
+  .app-header:has(.header-actions > .ghost-btn) .tagline { display: none; }
+  .chat-panel:has(.local-info) .hitl-sources { grid-template-columns: 1fr; }
+  .chat-panel:has(.local-info) .hitl-actions { flex-wrap: wrap; }
+}
+.chat-panel:has(.local-info) .msg-row { overflow-wrap: anywhere; }
+.hitl-source { min-width: 0; }
 .chat-input-wrap {
   flex: 0 0 auto;
   padding: 12px;
