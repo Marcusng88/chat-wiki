@@ -6,7 +6,7 @@ import Markdown from './Markdown'
 
 interface Props {
   msg: HITLMessage
-  onResolve?: (choice: string, notes?: string) => Promise<boolean>
+  onResolve?: (conflictId: string, choice: string, notes?: string) => Promise<boolean>
 }
 
 export default function HITLCard({ msg, onResolve }: Props) {
@@ -23,6 +23,7 @@ export default function HITLCard({ msg, onResolve }: Props) {
     setSubmitError(false)
     try {
       const saved = await onResolve(
+        msg.conflictId,
         action === 'approve' ? picked : action,
         action === 'modify' ? note.trim() : undefined,
       )

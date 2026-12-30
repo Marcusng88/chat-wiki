@@ -20,7 +20,7 @@ interface ChatState {
   streamingArgs: Record<string, string>
   currentTurnId: string | null
   isStreaming: boolean
-  pendingHITL: boolean
+  pendingConflictId: string | null
   threadId: string | null
   activeRunId: string | null
 }
@@ -30,7 +30,6 @@ interface ChatActions {
   clearMessages: () => void
   setThreadId: (id: string | null) => void
   setIsStreaming: (value: boolean) => void
-  setPendingHITL: (value: boolean) => void
 }
 
 const initialState: ChatState = {
@@ -39,7 +38,7 @@ const initialState: ChatState = {
   streamingArgs: {},
   currentTurnId: null,
   isStreaming: false,
-  pendingHITL: false,
+  pendingConflictId: null,
   threadId: null,
   activeRunId: null,
 }
@@ -206,6 +205,7 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             role: 'hitl',
             id: idPrefix + crypto.randomUUID(),
             ts: nowTs(),
+            conflictId: conflict_id,
             conflictType: conflict_type,
             title: CONFLICT_LABELS[conflict_type] ?? conflict_type,
             explanation: detail,
@@ -222,7 +222,7 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
               ),
               hitlMsg,
             ],
-            pendingHITL: true,
+            pendingConflictId: conflict_id,
           }
         }
 
@@ -273,5 +273,4 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
 
   setThreadId: (id) => set({ threadId: id }),
   setIsStreaming: (value) => set({ isStreaming: value }),
-  setPendingHITL: (value) => set({ pendingHITL: value }),
 }))

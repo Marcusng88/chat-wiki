@@ -44,7 +44,7 @@ it('releases the chat and shows an error after premature stream completion', asy
   })
 })
 
-it('keeps an account-scoped thread across chat and review and ignores stale events after a reset', async () => {
+it('uses an account-scoped thread and ignores stale events after a reset', async () => {
   const { ready, run, unsubscribe } = fixture()
   const { result } = renderHook(useChat)
   void result.current.send('question')
@@ -56,4 +56,52 @@ it('keeps an account-scoped thread across chat and review and ignores stale even
   })
   expect(unsubscribe).toHaveBeenCalled()
   expect(useChatStore.getState().messages).toEqual([])
+})
+
+const conflictId = '6b31c8cc-772c-457a-8464-d91bc9700a01'
+const threadId = 'fixture-user-chat'
+const pendingReview = {
+  conflict_id: conflictId,
+  conflict_type: 'contradictory',
+  detail: 'Fixture sources disagree.',
+  recommendation: 'Choose a source.',
+  documents: [{ id: 'fixture-document', title: 'Fixture', created_at: '2026-12-30', stance: 'First view' }],
+}
+
+it.each([
+  { action: 'approve', preferredDocId: 'fixture-document', notes: undefined },
+  { action: 'reject', preferredDocId: undefined, notes: undefined },
+  { action: 'modify', preferredDocId: undefined, notes: 'Use a different source.' },
+] as const)('binds the $action request to the pending conflict and the original thread', async ({ action, preferredDocId, notes }) => {
+  const { ready, run } = fixture()
+  const { result } = renderHook(useChat)
+  useChatStore.getState().setThreadId(threadId)
+  useChatStore.getState().dispatch({ type: 'INTERRUPTED', hitl: pendingReview })
+
+  await expect(result.current.resolveHITL('6b31c8cc-772c-457a-8464-d91bc9700a02', action, preferredDocId, notes))
+    .resolves.toBe(false)
+  expect(run).not.toHaveBeenCalled()
+
+  const resumed = result.current.resolveHITL(conflictId, action, preferredDocId, notes)
+  const observer = await ready
+  expect(run).toHaveBeenCalledWith(expect.objectContaining({
+    threadId,
+    forwardedProps: {
+      command: {
+        resume: { conflict_id: conflictId, action, preferred_document_id: preferredDocId ?? null, notes: notes ?? null },
+      },
+    },
+  }))
+  await act(async () => observer.next({
+    type: EventType.RUN_ERROR,
+    code: 'review_conflict_mismatch',
+    message: 'This review decision no longer matches the pending conflict',
+  }))
+  await expect(resumed).resolves.toBe(false)
+  expect(useChatStore.getState().isStreaming).toBe(false)
+  expect(useChatStore.getState().pendingConflictId).toBe(conflictId)
+  expect(useChatStore.getState().messages.at(-1)).toMatchObject({
+    role: 'agent',
+    blocks: [{ type: 'error', message: expect.stringContaining('no longer matches the pending conflict') }],
+  })
 })

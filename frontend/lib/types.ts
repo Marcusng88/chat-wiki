@@ -124,6 +124,7 @@ export interface HITLMessage {
   role: 'hitl'
   id: string
   ts: string
+  conflictId: string
   conflictType: string
   title: string
   explanation: string

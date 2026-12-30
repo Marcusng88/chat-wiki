@@ -17,7 +17,7 @@ const STARTERS = [
 ]
 
 export default function ChatPanel() {
-  const { messages, isStreaming, pendingHITL, clearMessages } = useChatStore()
+  const { messages, isStreaming, pendingConflictId, clearMessages } = useChatStore()
   const { documents, openDocument } = useDocumentStore()
   const { setLeftCollapsed, setMobileDrawerOpen } = useUIStore()
   const chat = useChat()
@@ -40,14 +40,14 @@ export default function ChatPanel() {
 
   const send = useCallback((text: string) => {
     const t = text.trim()
-    if (!t || isStreaming || pendingHITL) return
+    if (!t || isStreaming || pendingConflictId) return
     chat.send(t)
-  }, [isStreaming, pendingHITL, chat])
+  }, [isStreaming, pendingConflictId, chat])
 
-  const resolveHITL = useCallback((choice: string, notes?: string) => {
-    if (choice === 'reject') return chat.resolveHITL('reject')
-    if (choice === 'modify') return chat.resolveHITL('modify', undefined, notes)
-    return chat.resolveHITL('approve', choice)
+  const resolveHITL = useCallback((conflictId: string, choice: string, notes?: string) => {
+    if (choice === 'reject') return chat.resolveHITL(conflictId, 'reject')
+    if (choice === 'modify') return chat.resolveHITL(conflictId, 'modify', undefined, notes)
+    return chat.resolveHITL(conflictId, 'approve', choice)
   }, [chat])
 
   const handleNewChat = useCallback(async () => {
@@ -124,7 +124,7 @@ export default function ChatPanel() {
       <ChatInput
         onSend={send}
         isStreaming={isStreaming}
-        pendingHITL={!!pendingHITL}
+        pendingHITL={pendingConflictId !== null}
         readyCount={readyCount}
       />
     </>

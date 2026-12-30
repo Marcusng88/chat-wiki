@@ -29,8 +29,12 @@ function agUiEventToAction(event: AGUIEvent): ChatAction | null {
       return { type: 'BLOCK_CLOSED', blockId: event.messageId }
     case EventType.RUN_FINISHED:
       return { type: 'RUN_FINISHED' }
-    case EventType.RUN_ERROR:
+    case EventType.RUN_ERROR: {
+      if (event.code === 'review_not_pending' || event.code === 'review_conflict_mismatch') {
+        return { type: 'RUN_ERROR', message: event.message + '. Start a new chat to request another review.' }
+      }
       return { type: 'RUN_ERROR', message: 'The assistant could not finish. Try again.' }
+    }
     case EventType.CUSTOM: {
       if (event.name !== 'on_interrupt') return null
       // ag_ui_langgraph emits the interrupt value JSON-stringified (dump_json_safe),
@@ -81,7 +85,7 @@ function runChat(runId: string, messages: RunAgentInput['messages'], resume?: HI
       if (action) {
         const { dispatch } = useChatStore.getState()
         if (succeeded && resume && !interrupted) {
-          useChatStore.setState({ pendingHITL: false })
+          useChatStore.setState({ pendingConflictId: null })
         }
         dispatch(action)
         useChatStore.setState({ activeRunId: null })
@@ -152,8 +156,8 @@ export function useChat() {
   }, [])
 
   function send(text: string) {
-    const { messages, isStreaming, pendingHITL, dispatch } = useChatStore.getState()
-    if (!text.trim() || isStreaming || pendingHITL) return Promise.resolve(false)
+    const { messages, isStreaming, pendingConflictId, dispatch } = useChatStore.getState()
+    if (!text.trim() || isStreaming || pendingConflictId) return Promise.resolve(false)
 
     const msgId = crypto.randomUUID()
     const history: RunAgentInput['messages'] = []
@@ -174,15 +178,17 @@ export function useChat() {
     return runChat(runId, history)
   }
 
-  function resolveHITL(action: ResumeChoice, preferredDocId?: string, notes?: string) {
-    const { threadId, isStreaming, pendingHITL, dispatch } = useChatStore.getState()
-    if (!threadId || isStreaming || !pendingHITL) return Promise.resolve(false)
+  function resolveHITL(conflictId: string, action: ResumeChoice, preferredDocId?: string, notes?: string) {
+    const { threadId, isStreaming, pendingConflictId, dispatch } = useChatStore.getState()
+    if (!threadId || isStreaming || conflictId !== pendingConflictId) return Promise.resolve(false)
     dispatch({ type: 'RESUMING' })
     const runId = crypto.randomUUID()
     useChatStore.setState({ activeRunId: runId })
     run.current = runId
     return runChat(runId, [], {
-      command: { resume: { action, preferred_document_id: preferredDocId ?? null, notes: notes ?? null } },
+      command: {
+        resume: { conflict_id: conflictId, action, preferred_document_id: preferredDocId ?? null, notes: notes ?? null },
+      },
     })
   }
 

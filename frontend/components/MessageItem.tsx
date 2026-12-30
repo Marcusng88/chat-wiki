@@ -9,7 +9,7 @@ import ToolCallStream from './ToolCallStream'
 interface Props {
   msg: Message
   onOpenDoc?: (docId: string) => void
-  onResolveHitl?: (choice: string, notes?: string) => Promise<boolean>
+  onResolveHitl?: (conflictId: string, choice: string, notes?: string) => Promise<boolean>
   onQuery?: (text: string) => void
 }
 
