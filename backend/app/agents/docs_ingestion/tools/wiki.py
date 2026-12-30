@@ -1,11 +1,13 @@
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from psycopg.rows import dict_row
 
+from app.agents.docs_ingestion.tools.scope import require_job_document
 from app.db.db import get_conn
 
 
 @tool(parse_docstring=True)
-async def read_chunks_batch(document_id: str, offset: int, limit: int) -> list[dict]:
+async def read_chunks_batch(document_id: str, offset: int, limit: int, config: RunnableConfig) -> list[dict]:
     """Read a paginated batch of text chunks for a document.
 
     Use this to retrieve chunk content for wiki generation. Call repeatedly
@@ -29,17 +31,18 @@ async def read_chunks_batch(document_id: str, offset: int, limit: int) -> list[d
         List of dicts with keys chunk_index (int) and content (str), ordered by
         chunk_index. Empty list means no more chunks remain.
     """
+    user_id = require_job_document(document_id, config)
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
                 SELECT chunk_index, content
-                FROM chunks
-                WHERE document_id = %s
+                FROM chunks c JOIN documents d ON c.document_id = d.id
+                WHERE d.id = %s AND d.user_id = %s
                 ORDER BY chunk_index
                 LIMIT %s OFFSET %s
                 """,
-                (document_id, limit, offset),
+                (document_id, user_id, min(max(limit, 1), 50), max(offset, 0)),
             )
             rows = await cur.fetchall()
 
@@ -47,7 +50,7 @@ async def read_chunks_batch(document_id: str, offset: int, limit: int) -> list[d
 
 
 @tool(parse_docstring=True)
-async def save_wiki(document_id: str, wiki_content: str) -> str:
+async def save_wiki(document_id: str, wiki_content: str, config: RunnableConfig) -> str:
     """Persist the generated wiki page for a document.
 
     Use this AFTER reading ALL chunks via read_chunks_batch (i.e. after the
@@ -69,11 +72,12 @@ async def save_wiki(document_id: str, wiki_content: str) -> str:
     Raises:
         RuntimeError: If document_id not found.
     """
+    user_id = require_job_document(document_id, config)
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "UPDATE documents SET wiki_page = %s, updated_at = now() WHERE id = %s RETURNING id",
-                (wiki_content, document_id),
+                "UPDATE documents SET wiki_page = %s, updated_at = now() WHERE id = %s AND user_id = %s RETURNING id",
+                (wiki_content, document_id, user_id),
             )
             row = await cur.fetchone()
 

@@ -3,14 +3,14 @@ from langchain_core.runnables import RunnableConfig
 from psycopg.rows import dict_row
 
 from app.db.db import get_conn
-from app.db.conflicts import fetch_document_conflicts
+from app.db.conflicts import fetch_doc_chunks, fetch_document_conflicts
 from app.utils.model_provider import get_embeddings
 
 _HAS_CONFLICT_SUBQUERY = """
     EXISTS (
         SELECT 1 FROM conflict_documents cd
         JOIN conflicts c ON c.id = cd.conflict_id
-        WHERE cd.document_id = d.id
+        WHERE cd.document_id = d.id AND c.user_id = d.user_id
           AND c.status NOT IN ('resolved', 'dismissed')
     ) AS has_conflict
 """
@@ -173,19 +173,7 @@ async def search_chunks(
 
     vector = await get_embeddings().aembed_query(query)
 
-    async with get_conn() as conn:
-        async with conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(
-                """
-                SELECT content, chunk_index
-                FROM chunks
-                WHERE document_id = %s
-                ORDER BY embedding <=> %s::vector
-                LIMIT %s
-                """,
-                (document_id, str(vector), limit),
-            )
-            return [dict(r) for r in await cur.fetchall()]
+    return await fetch_doc_chunks(document_id, user_id, str(vector), limit)
 
 
 @tool(parse_docstring=True)
