@@ -5,14 +5,12 @@ import { useDocumentStore } from '@/store/useDocumentStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
 import { useChat } from '@/lib/hooks/useChat'
-import { browserMode } from '@/lib/session'
 import { DOCUMENT_STATUS } from '@/lib/types'
 import MessageItem from './MessageItem'
 import ChatInput from './ChatInput'
 import { Plus, Sparkle } from './Icons'
 
 const STARTERS = [
-  ...(browserMode ? ['When is the Aurora launch?'] : []),
   'Summarize my sources',
   'List my sources',
   'Give me the key takeaways for a random source',
@@ -30,14 +28,15 @@ export default function ChatPanel() {
     if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight
   }, [messages, isStreaming])
 
-  const openDoc = useCallback((target: string) => {
-    const [id, start, size] = browserMode ? target.split('|') : [target]
-    const raw = useDocumentStore.getState().documents.find(d=>d.id===id)?.raw
-    useUIStore.setState({highlight: raw && size ? {id, start:Number(start), text:raw.slice(Number(start),Number(start)+Number(size))} : null})
+  const revealSources = useCallback(() => {
     setLeftCollapsed(false)
+    if (window.matchMedia('(max-width: 880px)').matches) setMobileDrawerOpen(true)
+  }, [setLeftCollapsed, setMobileDrawerOpen])
+
+  const openDoc = useCallback((id: string) => {
+    revealSources()
     openDocument(id)
-    if (browserMode && window.innerWidth <= 880) setMobileDrawerOpen(true)
-  }, [setLeftCollapsed, setMobileDrawerOpen, openDocument])
+  }, [revealSources, openDocument])
 
   const send = useCallback((text: string) => {
     const t = text.trim()
@@ -85,7 +84,7 @@ export default function ChatPanel() {
                 <div className="ce-title">Add your sources.</div>
                 <div className="ce-sub">Upload a document and I’ll answer with citations.</div>
                 <div className="suggestion-chips">
-                  <button className="suggestion-chip" onClick={() => setLeftCollapsed(false)}>
+                  <button className="suggestion-chip" onClick={revealSources}>
                     <span className="arrow">↗</span> Reveal sources panel
                   </button>
                 </div>

@@ -7,7 +7,6 @@ import { useConfirm } from '@/lib/hooks/useConfirm'
 import { useDocuments, refreshDocuments } from '@/lib/hooks/useDocuments'
 import { useDocumentUpload } from '@/lib/hooks/useDocumentUpload'
 import { deleteDocument, resolveConflicts } from '@/lib/api'
-import { browserMode } from '@/lib/session'
 import MaterialRow from './MaterialRow'
 import UploadZone from './UploadZone'
 import DetailView from './DetailView'
@@ -22,7 +21,7 @@ export default function LeftPanel() {
     openDocument,
     backToList,
   } = useDocumentStore()
-  const { leftCollapsed, setLeftCollapsed, setMobileDrawerOpen } = useUIStore()
+  const { leftCollapsed, setLeftCollapsed } = useUIStore()
   const activeConflicts = useActiveConflicts()
   const requestConfirm = useConfirm()
   const selectedDoc = documents.find((d) => d.id === selectedDocId)
@@ -83,10 +82,6 @@ export default function LeftPanel() {
       await resolveConflicts()
     } catch {
       setActionError('Could not start the conflict check. Try again.')
-      endScan()
-      return
-    }
-    if (browserMode) {
       endScan()
       return
     }
@@ -165,9 +160,7 @@ export default function LeftPanel() {
                   active={selectedDocId === d.id}
                   onClick={(id) => {
                     if (leftCollapsed) onToggleCollapsed()
-                    useUIStore.setState({highlight: null})
                     openDocument(id)
-                    if (!browserMode) setMobileDrawerOpen(false)
                   }}
                   onDelete={onDelete}
                   collapsed={leftCollapsed}
