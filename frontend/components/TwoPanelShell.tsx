@@ -5,10 +5,9 @@ import { useRouter } from 'next/navigation'
 import { useChatStore } from '@/store/useChatStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
-import { account, browserMode, signOut } from '@/lib/session'
+import { account, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
-import Cloud, {Workspace} from '../browser/Cloud'
 import ThemeToggle from './ThemeToggle'
 import ConfirmDialog from './ConfirmDialog'
 import { Menu, Eye, LogOut } from './Icons'
@@ -105,12 +104,7 @@ function AppHeader() {
 
   const handleSignOut = useCallback(async () => {
     setMenuOpen(false)
-    const ok = await requestConfirm(browserMode ? {
-      title: 'Reset this cloud workspace?',
-      message: 'Remove your documents, chat and review decisions. Restore the two sample files. Model downloads stay cached.',
-      confirmText: 'Reset library',
-      danger: true,
-    } : {
+    const ok = await requestConfirm({
       title: 'Sign out?',
       message: `You'll need to sign back in to see your library. Your files and chats stay safe.`,
       confirmText: 'Sign out',
@@ -118,7 +112,7 @@ function AppHeader() {
     })
     if (!ok) return
     await signOut()
-    if (!browserMode) router.push('/sign-in')
+    router.push('/sign-in')
   }, [requestConfirm, router])
 
   return (
@@ -144,10 +138,8 @@ function AppHeader() {
       <div className="spacer" />
 
       <div className="header-actions">
-        {browserMode && <Cloud />}
         <ThemeToggle />
 
-        {browserMode ? <button className="ghost-btn" onClick={handleSignOut} title="Restore sample documents">Reset</button> :
         <div className="account-wrap" ref={menuRef}>
           <button
             className={`account-btn${menuOpen ? ' open' : ''}`}
@@ -178,7 +170,7 @@ function AppHeader() {
               </button>
             </div>
           )}
-        </div>}
+        </div>
       </div>
     </header>
   )
@@ -187,10 +179,6 @@ function AppHeader() {
 // ── TwoPanelShell ─────────────────────────────────────────────────────────────
 
 export default function TwoPanelShell() {
-  return browserMode ? <Workspace><Content /></Workspace> : <Content />
-}
-
-function Content() {
   const { isMobileDrawerOpen, setMobileDrawerOpen, leftCollapsed, setLeftCollapsed } =
     useUIStore()
 
@@ -234,8 +222,10 @@ function Content() {
       </div>
 
       {isMobileDrawerOpen && (
-        <div
+        <button
+          type="button"
           className="mobile-backdrop"
+          aria-label="Close sources"
           onClick={() => setMobileDrawerOpen(false)}
         />
       )}

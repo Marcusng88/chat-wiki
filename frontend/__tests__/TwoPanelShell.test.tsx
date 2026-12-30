@@ -1,44 +1,71 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { useAppStore } from '@/store/useAppStore'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import TwoPanelShell from '@/components/TwoPanelShell'
+import { useChatStore } from '@/store/useChatStore'
+import { useUIStore } from '@/store/useUIStore'
+
+const { push, signOut } = vi.hoisted(() => ({
+  push: vi.fn(),
+  signOut: vi.fn(async () => ({ error: null })),
+}))
+
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
+vi.mock('@/lib/supabase', () => ({
+  createClient: () => ({
+    auth: {
+      getUser: async () => ({ data: { user: { email: 'reader@example.test', id: 'test-reader' } } }),
+      signOut,
+    },
+  }),
+}))
+vi.mock('@/lib/hooks/useDocuments', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/hooks/useDocuments')>(),
+  useDocuments: vi.fn(),
+}))
 
 beforeEach(() => {
-  useAppStore.setState(useAppStore.getInitialState())
+  localStorage.clear()
+  vi.clearAllMocks()
+  useChatStore.setState(useChatStore.getInitialState())
+  useUIStore.setState(useUIStore.getInitialState())
 })
 
-describe('TwoPanelShell — panels render', () => {
-  it('renders left panel and main panel placeholders', () => {
-    render(<TwoPanelShell />)
+afterEach(() => vi.unstubAllGlobals())
+
+async function renderShell() {
+  render(<TwoPanelShell />)
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Account' })).toHaveTextContent('RE'))
+}
+
+describe('TwoPanelShell', () => {
+  it('renders the hosted shell and signs out through the account menu', async () => {
+    await renderShell()
     expect(screen.getByTestId('left-panel')).toBeInTheDocument()
     expect(screen.getByTestId('main-panel')).toBeInTheDocument()
-  })
-})
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
 
-describe('TwoPanelShell — mobile drawer', () => {
-  it('backdrop renders when isMobileDrawerOpen is true', () => {
-    useAppStore.setState({ isMobileDrawerOpen: true })
-    render(<TwoPanelShell />)
-    expect(screen.getByLabelText('Close drawer')).toBeInTheDocument()
-  })
+    fireEvent.click(screen.getByRole('button', { name: 'Account' }))
+    expect(screen.getByText('reader@example.test')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Sign out?')
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
-  it('backdrop click sets isMobileDrawerOpen to false', () => {
-    useAppStore.setState({ isMobileDrawerOpen: true })
-    render(<TwoPanelShell />)
-    fireEvent.click(screen.getByLabelText('Close drawer'))
-    expect(useAppStore.getState().isMobileDrawerOpen).toBe(false)
-  })
-})
-
-describe('TwoPanelShell — hamburger', () => {
-  it('hamburger button is present in DOM', () => {
-    render(<TwoPanelShell />)
-    expect(screen.getByRole('button', { name: 'Open menu' })).toBeInTheDocument()
+    await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1))
+    expect(push).toHaveBeenCalledWith('/sign-in')
   })
 
-  it('clicking hamburger sets isMobileDrawerOpen to true', () => {
-    render(<TwoPanelShell />)
-    fireEvent.click(screen.getByRole('button', { name: 'Open menu' }))
-    expect(useAppStore.getState().isMobileDrawerOpen).toBe(true)
+  it('opens and closes the mobile drawer from the header and overlay', async () => {
+    await renderShell()
+    fireEvent.click(screen.getByRole('button', { name: 'Open sources' }))
+    expect(screen.getByTestId('left-panel')).toHaveClass('open')
+    fireEvent.click(screen.getByRole('button', { name: 'Close sources' }))
+    expect(screen.getByTestId('left-panel')).not.toHaveClass('open')
+  })
+
+  it('reveals sources from the empty chat on mobile', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+    await renderShell()
+    fireEvent.click(screen.getByRole('button', { name: /reveal sources panel/i }))
+    expect(screen.getByTestId('left-panel')).toHaveClass('open')
   })
 })

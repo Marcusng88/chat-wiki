@@ -38,6 +38,7 @@
   margin-bottom: 12px;
 }
 .hitl-source {
+  min-width: 0;
   border: 1px solid var(--panel-border);
   border-radius: 8px;
   padding: 10px 12px;
@@ -364,3 +365,7 @@
 [data-theme="light"] .dc-entry { background: var(--surface-recess); }
 [data-theme="light"] .tm-chip { background: var(--surface-recess); }
 [data-theme="light"] .dsb-row { background: var(--surface-soft-2); }
+
+@media (max-width: 560px) {
+  .hitl-sources { grid-template-columns: 1fr; }
+}

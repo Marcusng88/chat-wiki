@@ -1,95 +1,91 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
-import { useAppStore } from '@/store/useAppStore'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import ConfirmDialog from '@/components/ConfirmDialog'
 import LeftPanel from '@/components/LeftPanel'
+import { deleteDocument, getDocumentRaw } from '@/lib/api'
+import type { Document } from '@/lib/types'
+import { useDocumentStore } from '@/store/useDocumentStore'
+import { useUIStore } from '@/store/useUIStore'
 
-const MOCK_DOCS = [
-  { id: 'doc-1', name: 'architecture.pdf', status: 'ready' as const },
-  { id: 'doc-2', name: 'notes.md', status: 'processing' as const },
-  { id: 'doc-3', name: 'slides.pptx', status: 'uploading' as const },
-  { id: 'doc-4', name: 'report.txt', status: 'failed' as const },
-  { id: 'doc-5', name: 'diagram.png', status: 'conflict' as const },
-]
+vi.mock('@/lib/hooks/useDocuments', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/hooks/useDocuments')>(),
+  useDocuments: vi.fn(),
+}))
+vi.mock('@/lib/api', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/api')>(),
+  deleteDocument: vi.fn(async () => undefined),
+  getDocumentRaw: vi.fn(async () => 'Original architecture excerpt.'),
+}))
+
+const source: Document = {
+  id: 'doc-1',
+  title: 'architecture.pdf',
+  fileType: 'pdf',
+  status: 'ready',
+  hasConflict: false,
+  scanned: true,
+  pages: 1,
+  addedAt: '2026-01-01',
+  size: '2 KB',
+  wikiPage: 'Architecture wiki summary.',
+}
+
+const otherSource: Document = {
+  ...source,
+  id: 'doc-2',
+  title: 'notes.md',
+  fileType: 'md',
+  hasConflict: true,
+}
 
 beforeEach(() => {
-  useAppStore.setState(useAppStore.getInitialState())
+  vi.clearAllMocks()
+  useDocumentStore.setState(useDocumentStore.getInitialState())
+  useUIStore.setState(useUIStore.getInitialState())
+  useDocumentStore.getState().setDocuments([source, otherSource])
 })
 
-describe('LeftPanel — material rows', () => {
-  it('renders a row for each document in store', () => {
-    useAppStore.setState({ documents: MOCK_DOCS })
+describe('LeftPanel', () => {
+  it('renders source titles and the conflict marker', () => {
     render(<LeftPanel />)
-    MOCK_DOCS.forEach(doc => {
-      expect(screen.getByText(doc.name)).toBeInTheDocument()
-    })
+    expect(screen.getByTitle(source.title)).toBeInTheDocument()
+    expect(screen.getByTitle(otherSource.title)).toBeInTheDocument()
+    expect(screen.getByLabelText('conflict flagged')).toBeInTheDocument()
   })
 
-  it('title element has full name as tooltip attribute', () => {
-    useAppStore.setState({ documents: [MOCK_DOCS[0]] })
+  it('keeps document detail visible in the drawer and loads hosted raw text', async () => {
+    useUIStore.getState().setMobileDrawerOpen(true)
     render(<LeftPanel />)
-    const nameEl = screen.getByTitle('architecture.pdf')
-    expect(nameEl).toBeInTheDocument()
+    fireEvent.click(screen.getByTitle(source.title))
+
+    expect(screen.getByText(source.wikiPage!)).toBeInTheDocument()
+    expect(useUIStore.getState().isMobileDrawerOpen).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    expect(await screen.findByText('Original architecture excerpt.')).toBeInTheDocument()
+    expect(getDocumentRaw).toHaveBeenCalledWith(source.id)
+    fireEvent.click(screen.getByRole('button', { name: 'Back to sources' }))
+    expect(screen.getByTitle(otherSource.title)).toBeInTheDocument()
   })
 
-  it('status badge color matches CSS variable for each status', () => {
-    useAppStore.setState({ documents: MOCK_DOCS })
-    render(<LeftPanel />)
-    const readyBadge = screen.getByTestId('status-badge-doc-1')
-    expect(readyBadge).toHaveStyle({ color: 'var(--color-status-ready)' })
-    const failedBadge = screen.getByTestId('status-badge-doc-4')
-    expect(failedBadge).toHaveStyle({ color: 'var(--color-status-failed)' })
+  it('opens a confirmation and removes only the selected source', async () => {
+    render(<><LeftPanel /><ConfirmDialog /></>)
+    fireEvent.click(screen.getAllByRole('button', { name: 'More actions' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Delete source' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete "architecture.pdf"?')
+    expect(deleteDocument).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Delete', exact: true }))
+    await waitFor(() => expect(deleteDocument).toHaveBeenCalledWith(source.id))
+    expect(screen.queryByTitle(source.title)).toBeNull()
+    expect(screen.getByTitle(otherSource.title)).toBeInTheDocument()
   })
 
-  it('conflicted doc shows conflict badge color', () => {
-    useAppStore.setState({ documents: [MOCK_DOCS[0]], activeConflicts: ['doc-1'] })
-    render(<LeftPanel />)
-    const badge = screen.getByTestId('status-badge-doc-1')
-    expect(badge).toHaveStyle({ color: 'var(--color-status-conflict)' })
-    expect(badge).toHaveTextContent('conflict')
-  })
-})
-
-describe('LeftPanel — delete flow', () => {
-  it('3-dot button opens menu with Delete option', () => {
-    useAppStore.setState({ documents: [MOCK_DOCS[0]] })
-    render(<LeftPanel />)
-    fireEvent.click(screen.getByRole('button', { name: 'Options for architecture.pdf' }))
-    expect(screen.getByRole('menuitem', { name: /delete/i })).toBeInTheDocument()
-  })
-
-  it('clicking Delete shows confirmation dialog', () => {
-    useAppStore.setState({ documents: [MOCK_DOCS[0]] })
-    render(<LeftPanel />)
-    fireEvent.click(screen.getByRole('button', { name: 'Options for architecture.pdf' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /delete/i }))
-    expect(screen.getByText(/Delete file\?/i)).toBeInTheDocument()
-  })
-
-  it('confirming delete removes doc from store', () => {
-    useAppStore.setState({ documents: MOCK_DOCS })
-    render(<LeftPanel />)
-    fireEvent.click(screen.getByRole('button', { name: 'Options for architecture.pdf' }))
-    fireEvent.click(screen.getByRole('menuitem', { name: /delete/i }))
-    fireEvent.click(screen.getByRole('button', { name: /confirm/i }))
-    const docs = useAppStore.getState().documents
-    expect(docs.find(d => d.id === 'doc-1')).toBeUndefined()
-    expect(docs).toHaveLength(MOCK_DOCS.length - 1)
-  })
-})
-
-describe('LeftPanel — upload zone', () => {
-  it('renders upload zone with accepted types label', () => {
-    render(<LeftPanel />)
-    expect(screen.getByTestId('upload-zone')).toBeInTheDocument()
-    expect(screen.getByText(/pdf.*md.*txt.*pptx/i)).toBeInTheDocument()
-  })
-
-  it('dragover sets drag-active state on upload zone', () => {
+  it('shows supported upload types and toggles drag feedback', () => {
     render(<LeftPanel />)
     const zone = screen.getByTestId('upload-zone')
+    expect(screen.getByText(/pdf.*md.*txt.*pptx.*img/i)).toBeInTheDocument()
     fireEvent.dragOver(zone)
-    expect(zone).toHaveAttribute('data-drag-active', 'true')
+    expect(zone).toHaveClass('drag')
     fireEvent.dragLeave(zone)
-    expect(zone).toHaveAttribute('data-drag-active', 'false')
+    expect(zone).not.toHaveClass('drag')
   })
 })

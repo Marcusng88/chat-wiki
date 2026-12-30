@@ -59,7 +59,6 @@ export interface Document {
   wikiPage?: string
   summary?: string
   topics?: string[]
-  raw?: string
   progress?: number
   failReason?: string
 }
