@@ -4,6 +4,7 @@ import { useCallback } from 'react'
 import { useDocumentStore } from '@/store/useDocumentStore'
 import { presignDocument, uploadToStorage, confirmDocument, deleteDocument } from '@/lib/api'
 import { fileTypeFromExtension, fileTypeToApi } from '@/lib/types'
+import { refreshDocuments } from './useDocuments'
 import type { Document } from '@/lib/types'
 
 function updateUpload(id: string, fields: Partial<Document>) {
@@ -26,6 +27,7 @@ async function finishUpload(id: string) {
   try {
     await confirmDocument(id)
     updateUpload(id, { status: 'uploaded', progress: undefined, confirmationPending: undefined, failReason: undefined })
+    return true
   } catch {
     // Ingestion may already be queued when the confirmation response is lost.
     updateUpload(id, {
@@ -34,6 +36,7 @@ async function finishUpload(id: string) {
       confirmationPending: true,
       failReason: 'Could not confirm the upload. Retry confirmation to check or start ingestion.',
     })
+    return false
   }
 }
 
@@ -82,7 +85,14 @@ export function useDocumentUpload() {
     const doc = useDocumentStore.getState().documents.find((doc) => doc.id === id)
     if (!doc?.confirmationPending || doc.status === 'uploading') return
     updateUpload(id, { status: 'uploading', progress: 100 })
-    await finishUpload(id)
+    if (!await finishUpload(id)) {
+      // A retry can conflict with ingestion that already started after a lost response.
+      try {
+        await refreshDocuments()
+      } catch {
+        // The library shows its retry control when refreshDocuments fails.
+      }
+    }
   }, [])
 
   return { upload, retryConfirmation }
