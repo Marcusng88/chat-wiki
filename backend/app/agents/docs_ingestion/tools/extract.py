@@ -3,11 +3,13 @@ import io
 import logging
 from collections.abc import Callable
 from langchain_core.messages import HumanMessage
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from psycopg.rows import dict_row
+from starlette.concurrency import run_in_threadpool
 
-from app.db.db import get_conn
-from app.db.storage import BUCKET, get_storage_client
+from app.agents.docs_ingestion.tools.scope import require_job_document
+from app.db.documents import fetch_document
+from app.db.storage import BUCKET, get_storage_client, is_document_path
 from app.utils.model_provider import get_llm
 
 logger = logging.getLogger(__name__)
@@ -112,7 +114,7 @@ def _extract_image(data: bytes, mime: str = "jpeg") -> str:
 
 
 @tool(parse_docstring=True)
-async def extract_text(document_id: str) -> str:
+async def extract_text(document_id: str, config: RunnableConfig) -> str:
     """Download a document from storage and extract its full text content.
 
     Use this as the FIRST tool call after update_status("processing"). Call
@@ -132,24 +134,22 @@ async def extract_text(document_id: str) -> str:
         RuntimeError: If document_id not found in database.
         ValueError: If file_type is not supported.
     """
-    async with get_conn() as conn:
-        async with conn.cursor(row_factory=dict_row) as cur:
-            await cur.execute(
-                "SELECT file_type, storage_path FROM documents WHERE id = %s",
-                (document_id,),
-            )
-            row = await cur.fetchone()
-
+    user_id = require_job_document(document_id, config)
+    row = await fetch_document(document_id, user_id)
     if not row:
         raise RuntimeError(f"Document {document_id} not found")
 
     file_type = row["file_type"].lower()
     storage_path = row["storage_path"]
 
-    client = get_storage_client()
-    data: bytes = client.storage.from_(BUCKET).download(storage_path)
-
+    if not is_document_path(storage_path, user_id):
+        raise ValueError("Document storage path is outside this account")
     extractor = _EXTRACTORS.get(file_type)
     if extractor is None:
         raise ValueError(f"Unsupported file type: {file_type}")
-    return extractor(data, storage_path)
+    def download():
+        client = get_storage_client()
+        return client.storage.from_(BUCKET).download(storage_path)
+
+    data = await run_in_threadpool(download)
+    return await run_in_threadpool(extractor, data, storage_path)
