@@ -1,8 +1,0 @@
-Chat-Wiki standalone. See LICENSE for the application license.
-
-Apache License 2.0 model assets, served without further training or modification
-- Google FLAN-T5-small, quantized ONNX conversion https://huggingface.co/Xenova/flan-t5-small
-- Sentence Transformers all-MiniLM-L6-v2, quantized ONNX conversion https://huggingface.co/Xenova/all-MiniLM-L6-v2
-- Tesseract English LSTM data https://github.com/tesseract-ocr/tessdata_fast
-
-The Apache License 2.0 terms appear below with the library notices.

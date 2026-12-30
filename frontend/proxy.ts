@@ -1,9 +1,12 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC_PATHS = ['/sign-in', '/sign-up', '/reset-password', '/update-password', '/auth/callback']
+const PUBLIC_PATHS = ['/sign-in', '/sign-up', '/reset-password']
 
 export async function proxy(request: NextRequest) {
+  // The callback exchanges the code and writes its own session cookies.
+  if (request.nextUrl.pathname === '/auth/callback') return NextResponse.next({ request })
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(
@@ -12,12 +15,13 @@ export async function proxy(request: NextRequest) {
     {
       cookies: {
         getAll() { return request.cookies.getAll() },
-        setAll(cookiesToSet) {
+        setAll(cookiesToSet, headers) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
           supabaseResponse = NextResponse.next({ request })
           cookiesToSet.forEach(({ name, value, options }) =>
             supabaseResponse.cookies.set(name, value, options)
           )
+          Object.entries(headers).forEach(([key, value]) => supabaseResponse.headers.set(key, value))
         },
       },
     }
@@ -30,18 +34,21 @@ export async function proxy(request: NextRequest) {
   const isPublic = PUBLIC_PATHS.some(p => path === p || path.startsWith(p + '/'))
 
   if (!user && !isPublic) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/sign-in'
-    return NextResponse.redirect(url)
+    return redirectWithCookies(new URL('/sign-in', request.url), supabaseResponse)
   }
 
-  if (user && (path === '/sign-in' || path === '/sign-up')) {
-    const url = request.nextUrl.clone()
-    url.pathname = '/'
-    return NextResponse.redirect(url)
+  if (user && ((path === '/sign-in' && !request.nextUrl.searchParams.has('error')) || path === '/sign-up')) {
+    return redirectWithCookies(new URL('/', request.url), supabaseResponse)
   }
 
   return supabaseResponse
+}
+
+function redirectWithCookies(url: URL, source: NextResponse) {
+  const response = NextResponse.redirect(url)
+  source.cookies.getAll().forEach((cookie) => response.cookies.set(cookie))
+  response.headers.set('Cache-Control', 'private, no-store')
+  return response
 }
 
 export const config = {

@@ -1,7 +1,8 @@
 import { z } from 'zod'
 
 export const HITLPayloadSchema = z.object({
-  conflict_id: z.string(),
+  conflict_id: z.uuid(),
+  review_id: z.uuid(),
   conflict_type: z.string(),
   detail: z.string().default(''),
   recommendation: z.string(),
@@ -11,7 +12,7 @@ export const HITLPayloadSchema = z.object({
     title: z.string(),
     created_at: z.string(),
     stance: z.string().optional().default(''),
-  })),
+  })).min(1),
 })
 
 export type HITLPayload = z.infer<typeof HITLPayloadSchema>
@@ -19,6 +20,8 @@ export type HITLPayload = z.infer<typeof HITLPayloadSchema>
 export interface HITLResumeCommand {
   command: {
     resume: {
+      conflict_id: string
+      review_id: string
       action: 'approve' | 'modify' | 'reject'
       preferred_document_id: string | null
       notes: string | null

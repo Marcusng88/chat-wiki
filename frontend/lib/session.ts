@@ -5,13 +5,6 @@ export async function account() {
 }
 
 export async function signOut() {
-  await createClient().auth.signOut()
+  const { error } = await createClient().auth.signOut()
+  if (error) throw error
 }
-
-export async function newThread() {
-  const { data: { session } } = await createClient().auth.getSession()
-  return `${session?.user?.id ?? 'anon'}-${Date.now()}`
-}
-
-export const browserMode = false
-export const generateWiki: ((id: string) => Promise<void>) | undefined = undefined

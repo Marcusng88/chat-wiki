@@ -14,17 +14,16 @@ export default function ResetPasswordPage() {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const supabase = createClient()
-    const origin = window.location.origin
-    const { error: authError } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${origin}/auth/callback?next=/update-password`,
-    })
-    setLoading(false)
-    if (authError) {
+    try {
+      const redirectTo = new URL('/auth/callback?next=/update-password', window.location.origin).href
+      const { error: authError } = await createClient().auth.resetPasswordForEmail(email, { redirectTo })
+      if (authError) throw authError
+      setSubmitted(true)
+    } catch {
       setError('Could not send reset email. Try again.')
-      return
+    } finally {
+      setLoading(false)
     }
-    setSubmitted(true)
   }
 
   return (
@@ -51,7 +50,7 @@ export default function ResetPasswordPage() {
               account recovery
             </div>
             <div className="signin-title">Reset your password.</div>
-            <div className="signin-subtitle">
+            <div className="signin-subtitle" role={submitted ? "status" : undefined}>
               {submitted
                 ? 'Check your email — a reset link is on its way.'
                 : 'Enter your email and we\'ll send you a reset link.'}

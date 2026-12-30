@@ -1,88 +1,81 @@
-import { describe, it, expect, beforeEach } from 'vitest'
-import { useAppStore } from '@/store/useAppStore'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { useChatStore } from '@/store/useChatStore'
+import { useDocumentStore, useActiveConflicts } from '@/store/useDocumentStore'
+import { useUIStore } from '@/store/useUIStore'
+import { renderHook, act } from '@testing-library/react'
+import type { Document } from '@/lib/types'
+
+vi.mock('@/lib/session', () => ({ newThread: async () => 'fixture-thread-new' }))
 
 beforeEach(() => {
-  useAppStore.setState(useAppStore.getInitialState())
+  useChatStore.setState(useChatStore.getInitialState())
+  useDocumentStore.setState(useDocumentStore.getInitialState())
+  useUIStore.setState(useUIStore.getInitialState())
 })
 
-describe('useAppStore — default state', () => {
-  it('initializes with empty collections and correct defaults', () => {
-    const state = useAppStore.getState()
-    expect(state.documents).toEqual([])
-    expect(state.messages).toEqual([])
-    expect(state.activeConflicts).toEqual([])
-    expect(state.threadId).toBeNull()
-    expect(state.leftPanelView).toBe('list')
-    expect(state.selectedDocumentId).toBeNull()
-    expect(state.isStreaming).toBe(false)
-    expect(state.isMobileDrawerOpen).toBe(false)
-  })
-})
-
-describe('useAppStore — leftPanelView', () => {
-  it('transitions list → detail → list', () => {
-    const { setLeftPanelView } = useAppStore.getState()
-    setLeftPanelView('detail')
-    expect(useAppStore.getState().leftPanelView).toBe('detail')
-    setLeftPanelView('list')
-    expect(useAppStore.getState().leftPanelView).toBe('list')
+describe('workspace stores', () => {
+  it('starts with an empty workspace', () => {
+    expect(useDocumentStore.getState()).toMatchObject({
+      documents: [],
+      leftPanelView: 'list',
+      selectedDocId: null,
+    })
+    expect(useChatStore.getState()).toMatchObject({
+      messages: [],
+      isStreaming: false,
+      threadId: null,
+    })
+    expect(useUIStore.getState().isMobileDrawerOpen).toBe(false)
   })
 
-  it('sets selectedDocumentId alongside detail view', () => {
-    const { setSelectedDocumentId, setLeftPanelView } = useAppStore.getState()
-    setLeftPanelView('detail')
-    setSelectedDocumentId('doc-123')
-    expect(useAppStore.getState().selectedDocumentId).toBe('doc-123')
-    setLeftPanelView('list')
-    expect(useAppStore.getState().selectedDocumentId).toBeNull()
-  })
-})
-
-describe('useAppStore — messages', () => {
-  it('appends user then agent message in order', () => {
-    const { addMessage } = useAppStore.getState()
-    addMessage({ id: '1', type: 'user', content: 'hello' })
-    addMessage({ id: '2', type: 'agent', content: 'world', hasSources: false })
-    const { messages } = useAppStore.getState()
-    expect(messages).toHaveLength(2)
-    expect(messages[0].type).toBe('user')
-    expect(messages[1].type).toBe('agent')
+  it('opens a source and clears its selection on return to the library', () => {
+    const { openDocument, backToList } = useDocumentStore.getState()
+    openDocument('fixture-document')
+    expect(useDocumentStore.getState()).toMatchObject({
+      leftPanelView: 'detail',
+      selectedDocId: 'fixture-document',
+    })
+    backToList()
+    expect(useDocumentStore.getState()).toMatchObject({
+      leftPanelView: 'list',
+      selectedDocId: null,
+    })
   })
 
-  it('clearMessages empties the list and resets threadId', () => {
-    const { addMessage, clearMessages, setThreadId } = useAppStore.getState()
-    setThreadId('thread-old')
-    addMessage({ id: '1', type: 'user', content: 'hello' })
-    clearMessages('thread-new')
-    const state = useAppStore.getState()
-    expect(state.messages).toEqual([])
-    expect(state.threadId).toBe('thread-new')
-  })
-})
-
-describe('useAppStore — isStreaming', () => {
-  it('locks and unlocks streaming', () => {
-    const { setIsStreaming } = useAppStore.getState()
-    setIsStreaming(true)
-    expect(useAppStore.getState().isStreaming).toBe(true)
-    setIsStreaming(false)
-    expect(useAppStore.getState().isStreaming).toBe(false)
-  })
-})
-
-describe('useAppStore — activeConflicts', () => {
-  it('sets conflict list and count is derivable', () => {
-    const { setActiveConflicts } = useAppStore.getState()
-    setActiveConflicts(['doc-a', 'doc-b', 'doc-c'])
-    const { activeConflicts } = useAppStore.getState()
-    expect(activeConflicts).toHaveLength(3)
-    expect(activeConflicts).toContain('doc-b')
+  it('derives conflicts from the current source list', () => {
+    const source: Document = {
+      id: 'fixture-document', title: 'Example', status: 'ready', fileType: 'txt',
+      hasConflict: true, scanned: true, pages: 1, addedAt: 'today', size: '1 KB',
+    }
+    const { result } = renderHook(useActiveConflicts)
+    act(() => useDocumentStore.getState().setDocuments([source]))
+    expect(result.current).toEqual([source])
+    act(() => useDocumentStore.getState().setDocuments([{ ...source, hasConflict: false }]))
+    expect(result.current).toEqual([])
   })
 
-  it('clearing conflicts sets empty array', () => {
-    const { setActiveConflicts } = useAppStore.getState()
-    setActiveConflicts(['doc-a'])
-    setActiveConflicts([])
-    expect(useAppStore.getState().activeConflicts).toEqual([])
+  it('orders chat messages and releases input when a run ends', () => {
+    const { dispatch } = useChatStore.getState()
+    dispatch({ type: 'USER_SENT', msgId: 'question', text: 'Question' })
+    expect(useChatStore.getState().isStreaming).toBe(true)
+    dispatch({ type: 'BLOCK_STARTED', blockId: 'answer' })
+    dispatch({ type: 'BLOCK_DELTA', blockId: 'answer', delta: 'Answer' })
+    dispatch({ type: 'BLOCK_CLOSED', blockId: 'answer' })
+    dispatch({ type: 'RUN_FINISHED' })
+    expect(useChatStore.getState().isStreaming).toBe(false)
+    expect(useChatStore.getState().messages).toMatchObject([
+      { role: 'user', content: 'Question' },
+      { role: 'agent', blocks: [{ type: 'openui', content: 'Answer' }] },
+    ])
+  })
+
+  it('clears the messages and leaves the previous thread on new chat', async () => {
+    const { dispatch, setThreadId, clearMessages } = useChatStore.getState()
+    setThreadId('fixture-thread-old')
+    dispatch({ type: 'USER_SENT', msgId: 'question', text: 'Question' })
+    await clearMessages()
+    expect(useChatStore.getState().messages).toEqual([])
+    expect(useChatStore.getState().isStreaming).toBe(false)
+    expect(useChatStore.getState().threadId).not.toBe('fixture-thread-old')
   })
 })
