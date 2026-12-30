@@ -3,8 +3,6 @@
 import { create } from 'zustand'
 
 interface UIState {
-  localStatus: string
-  highlight: { id: string; start: number; text: string } | null
   leftCollapsed: boolean
   isMobileDrawerOpen: boolean
 }
@@ -15,8 +13,6 @@ interface UIActions {
 }
 
 export const useUIStore = create<UIState & UIActions>()((set) => ({
-  localStatus: '',
-  highlight: null,
   leftCollapsed: false,
   isMobileDrawerOpen: false,
 

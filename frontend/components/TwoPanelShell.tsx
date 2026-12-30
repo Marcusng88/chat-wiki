@@ -1,14 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { useChatStore } from '@/store/useChatStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
-import { account, browserMode, signOut } from '@/lib/session'
+import { account, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
-import Cloud, {Workspace} from '../browser/Cloud'
 import ThemeToggle from './ThemeToggle'
 import ConfirmDialog from './ConfirmDialog'
 import { Menu, Eye, LogOut } from './Icons'
@@ -80,19 +77,19 @@ function Resizer() {
 
 function AppHeader() {
   const { setMobileDrawerOpen } = useUIStore()
-  const { setThreadId } = useChatStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const router = useRouter()
+  const [signOutError, setSignOutError] = useState(false)
   const requestConfirm = useConfirm()
 
   useEffect(() => {
-    account().then((user) => {
-      setUserEmail(user?.email ?? null)
-      if (user?.id) setThreadId(`${user.id}-${Date.now()}`)
-    })
-  }, [setThreadId])
+    let mounted = true
+    account()
+      .then((user) => { if (mounted) setUserEmail(user?.email ?? null) })
+      .catch(() => { if (mounted) setUserEmail(null) })
+    return () => { mounted = false }
+  }, [])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -105,21 +102,22 @@ function AppHeader() {
 
   const handleSignOut = useCallback(async () => {
     setMenuOpen(false)
-    const ok = await requestConfirm(browserMode ? {
-      title: 'Reset this cloud workspace?',
-      message: 'Remove your documents, chat and review decisions. Restore the two sample files. Model downloads stay cached.',
-      confirmText: 'Reset library',
-      danger: true,
-    } : {
+    const ok = await requestConfirm({
       title: 'Sign out?',
       message: `You'll need to sign back in to see your library. Your files and chats stay safe.`,
       confirmText: 'Sign out',
       cancelText: 'Stay',
     })
     if (!ok) return
-    await signOut()
-    if (!browserMode) router.push('/sign-in')
-  }, [requestConfirm, router])
+    setSignOutError(false)
+    try {
+      await signOut()
+      window.location.replace('/sign-in')
+    } catch {
+      setSignOutError(true)
+      setMenuOpen(true)
+    }
+  }, [requestConfirm])
 
   return (
     <header className="app-header">
@@ -144,10 +142,8 @@ function AppHeader() {
       <div className="spacer" />
 
       <div className="header-actions">
-        {browserMode && <Cloud />}
         <ThemeToggle />
 
-        {browserMode ? <button className="ghost-btn" onClick={handleSignOut} title="Restore sample documents">Reset</button> :
         <div className="account-wrap" ref={menuRef}>
           <button
             className={`account-btn${menuOpen ? ' open' : ''}`}
@@ -164,6 +160,7 @@ function AppHeader() {
                 <div className="account-name">{userEmail?.split('@')[0] ?? 'You'}</div>
                 <div className="account-email">{userEmail ?? ''}</div>
               </div>
+              {signOutError && <div className="msg-error" role="alert">Could not sign out. Try again.</div>}
               <div className="row-menu-sep" />
               <button className="account-item">
                 <Eye />
@@ -178,7 +175,7 @@ function AppHeader() {
               </button>
             </div>
           )}
-        </div>}
+        </div>
       </div>
     </header>
   )
@@ -187,10 +184,6 @@ function AppHeader() {
 // ── TwoPanelShell ─────────────────────────────────────────────────────────────
 
 export default function TwoPanelShell() {
-  return browserMode ? <Workspace><Content /></Workspace> : <Content />
-}
-
-function Content() {
   const { isMobileDrawerOpen, setMobileDrawerOpen, leftCollapsed, setLeftCollapsed } =
     useUIStore()
 
@@ -234,8 +227,10 @@ function Content() {
       </div>
 
       {isMobileDrawerOpen && (
-        <div
+        <button
+          type="button"
           className="mobile-backdrop"
+          aria-label="Close sources"
           onClick={() => setMobileDrawerOpen(false)}
         />
       )}

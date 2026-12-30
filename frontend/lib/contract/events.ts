@@ -11,4 +11,5 @@ export type ChatAction =
   | { type: 'INTERRUPTED'; hitl: HITLPayload }
   | { type: 'RESUMING' }
   | { type: 'RUN_FINISHED' }
+  | { type: 'LIBRARY_REFRESH_FAILED' }
   | { type: 'RUN_ERROR'; message: string }

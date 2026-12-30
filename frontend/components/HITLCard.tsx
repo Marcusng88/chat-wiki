@@ -6,7 +6,7 @@ import Markdown from './Markdown'
 
 interface Props {
   msg: HITLMessage
-  onResolve?: (choice: string, notes?: string) => void
+  onResolve?: (conflictId: string, reviewId: string, choice: string, notes?: string) => Promise<boolean>
 }
 
 export default function HITLCard({ msg, onResolve }: Props) {
@@ -14,6 +14,28 @@ export default function HITLCard({ msg, onResolve }: Props) {
   const [resolvedAs, setResolvedAs] = useState<'approve' | 'reject' | 'modify' | null>(null)
   const [showNoteInput, setShowNoteInput] = useState(false)
   const [note, setNote] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(false)
+
+  async function resolve(action: 'approve' | 'modify' | 'reject') {
+    if (!onResolve || submitting) return
+    setSubmitting(true)
+    setSubmitError(false)
+    try {
+      const saved = await onResolve(
+        msg.conflictId,
+        msg.reviewId,
+        action === 'approve' ? picked : action,
+        action === 'modify' ? note.trim() : undefined,
+      )
+      if (saved) setResolvedAs(action)
+      else setSubmitError(true)
+    } catch {
+      setSubmitError(true)
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   if (!msg.sources?.length) return null
 
@@ -68,8 +90,11 @@ export default function HITLCard({ msg, onResolve }: Props) {
         )}
         <div className="hitl-sources">
           {msg.sources.map((s) => (
-            <div
+            <button
+              type="button"
               key={s.id}
+              aria-pressed={picked === s.id}
+              disabled={submitting}
               className={`hitl-source${picked === s.id ? ' selected' : ''}`}
               onClick={() => setPicked(s.id)}
             >
@@ -77,13 +102,14 @@ export default function HITLCard({ msg, onResolve }: Props) {
               <span className="name">{s.name}</span>
               {s.stance && <span className="stance">{s.stance}</span>}
               <span className="date">{s.date}</span>
-              <span className="check"><Check /></span>
-            </div>
+              <span className="check" aria-hidden="true"><Check /></span>
+            </button>
           ))}
         </div>
         <div className="hitl-recommend">
           <Markdown md={`**Recommendation —** ${msg.recommend}`} onCite={() => {}} />
         </div>
+        {submitError && <div className="msg-error" role="alert">Review could not be sent. Try again.</div>}
         {showNoteInput ? (
           <div className="hitl-note-wrap">
             <textarea
@@ -92,17 +118,19 @@ export default function HITLCard({ msg, onResolve }: Props) {
               value={note}
               onChange={(e) => setNote(e.target.value)}
               rows={3}
+              aria-label="Changes to the review recommendation"
+              disabled={submitting}
               autoFocus
             />
             <div className="hitl-actions">
               <button
                 className="hitl-btn primary"
-                disabled={!note.trim()}
-                onClick={() => { setResolvedAs('modify'); onResolve?.('modify', note.trim()) }}
+                disabled={!note.trim() || submitting}
+                onClick={() => void resolve('modify')}
               >
                 Send note
               </button>
-              <button className="hitl-btn" onClick={() => setShowNoteInput(false)}>
+              <button className="hitl-btn" disabled={submitting} onClick={() => setShowNoteInput(false)}>
                 Back
               </button>
             </div>
@@ -111,14 +139,15 @@ export default function HITLCard({ msg, onResolve }: Props) {
           <div className="hitl-actions">
             <button
               className="hitl-btn primary"
-              onClick={() => { setResolvedAs('approve'); onResolve?.(picked) }}
+              disabled={!picked || submitting}
+              onClick={() => void resolve('approve')}
             >
               <Check /> Use this one
             </button>
-            <button className="hitl-btn" onClick={() => setShowNoteInput(true)}>
+            <button className="hitl-btn" disabled={submitting} onClick={() => setShowNoteInput(true)}>
               Change something
             </button>
-            <button className="hitl-btn danger" onClick={() => { setResolvedAs('reject'); onResolve?.('reject') }}>
+            <button className="hitl-btn danger" disabled={submitting} onClick={() => void resolve('reject')}>
               Skip
             </button>
           </div>

@@ -21,14 +21,15 @@ export default function UpdatePasswordPage() {
     }
     setError(null)
     setLoading(true)
-    const supabase = createClient()
-    const { error: authError } = await supabase.auth.updateUser({ password })
-    setLoading(false)
-    if (authError) {
-      setError('Could not update password. Try again.')
-      return
+    try {
+      const { error: authError } = await createClient().auth.updateUser({ password })
+      if (authError) throw authError
+      router.push('/')
+    } catch {
+      setError('Could not update password. Try again or request a fresh reset link.')
+    } finally {
+      setLoading(false)
     }
-    router.push('/')
   }
 
   return (
