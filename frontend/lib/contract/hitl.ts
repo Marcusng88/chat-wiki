@@ -11,7 +11,7 @@ export const HITLPayloadSchema = z.object({
     title: z.string(),
     created_at: z.string(),
     stance: z.string().optional().default(''),
-  })),
+  })).min(1),
 })
 
 export type HITLPayload = z.infer<typeof HITLPayloadSchema>

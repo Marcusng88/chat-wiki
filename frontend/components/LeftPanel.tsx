@@ -1,12 +1,12 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDocumentStore, useActiveConflicts } from '@/store/useDocumentStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
-import { useDocuments, rowToDocument } from '@/lib/hooks/useDocuments'
+import { useDocuments, refreshDocuments } from '@/lib/hooks/useDocuments'
 import { useDocumentUpload } from '@/lib/hooks/useDocumentUpload'
-import { deleteDocument, listDocuments, resolveConflicts } from '@/lib/api'
+import { deleteDocument, resolveConflicts } from '@/lib/api'
 import { browserMode } from '@/lib/session'
 import MaterialRow from './MaterialRow'
 import UploadZone from './UploadZone'
@@ -28,8 +28,15 @@ export default function LeftPanel() {
   const selectedDoc = documents.find((d) => d.id === selectedDocId)
   const { upload: onUpload } = useDocumentUpload()
   const [scanning, setScanning] = useState(false)
+  const [actionError, setActionError] = useState('')
+  const scan = useRef<AbortController | null>(null)
+  const scanTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const library = useDocuments()
 
-  useDocuments()
+  useEffect(() => () => {
+    scan.current?.abort()
+    if (scanTimer.current) clearTimeout(scanTimer.current)
+  }, [])
 
   const onDelete = useCallback(
     async (id: string) => {
@@ -43,56 +50,64 @@ export default function LeftPanel() {
         danger: true,
       })
       if (!ok) return
-      const snapshot = [...documents]
-      setDocuments((docs) => docs.filter((d) => d.id !== id))
-      if (selectedDocId === id) backToList()
+      setActionError('')
       try {
-        await deleteDocument(id)
-      } catch (e) {
-        console.error('delete failed', e)
-        setDocuments(snapshot)
+        if (!id.startsWith('tmp-')) await deleteDocument(id)
+        setDocuments((docs) => docs.filter((d) => d.id !== id))
+        if (useDocumentStore.getState().selectedDocId === id) backToList()
+      } catch {
+        setActionError('Could not delete this source. Try again.')
       }
     },
-    [documents, setDocuments, selectedDocId, backToList, requestConfirm]
+    [documents, setDocuments, backToList, requestConfirm]
   )
 
   const onResolverClick = useCallback(async () => {
+    if (scan.current) return
     const ok = await requestConfirm({
       title: 'Check for conflicts?',
       message: `I'll quietly scan files I haven't checked yet and mark anything that looks like a disagreement. Nothing actually changes — the next time one of those topics comes up in chat, the assistant will ask you which file to trust.`,
       confirmText: 'Start checking',
       cancelText: 'Not now',
     })
-    if (!ok) return
+    if (!ok || scan.current) return
+    const controller = new AbortController()
+    scan.current = controller
     setScanning(true)
+    setActionError('')
+    const endScan = () => {
+      scan.current = null
+      setScanning(false)
+    }
     try {
       await resolveConflicts()
-      if (browserMode) {
-        setScanning(false)
-        return
-      }
-    } catch (e) {
-      console.error('resolve failed', e)
-      setScanning(false)
+    } catch {
+      setActionError('Could not start the conflict check. Try again.')
+      endScan()
       return
     }
-    // Resolver runs in the background and only flips has_conflict (not status),
-    // so the status poll won't catch it — re-poll documents for a short window.
+    if (browserMode) {
+      endScan()
+      return
+    }
+
+    // The resolver updates conflict flags in the background without changing ingestion status.
     let ticks = 0
-    const id = setInterval(async () => {
-      ticks += 1
+    async function check() {
+      if (controller.signal.aborted) return
       try {
-        const rows = await listDocuments()
-        setDocuments(rows.map(rowToDocument))
-      } catch (e) {
-        console.error('resolve refetch failed', e)
+        await refreshDocuments(controller.signal)
+        if (!controller.signal.aborted) setActionError('')
+      } catch {
+        if (!controller.signal.aborted) setActionError('Could not refresh the conflict check. Try again.')
       }
-      if (ticks >= 10) {
-        clearInterval(id)
-        setScanning(false)
-      }
-    }, 3000)
-  }, [requestConfirm, setDocuments])
+      if (controller.signal.aborted) return
+      const remaining = useDocumentStore.getState().documents.some((doc) => doc.status === 'ready' && !doc.scanned)
+      if (++ticks >= 10 || !remaining) endScan()
+      else scanTimer.current = setTimeout(check, 3000)
+    }
+    if (!controller.signal.aborted) scanTimer.current = setTimeout(check, 3000)
+  }, [requestConfirm])
 
   function onToggleCollapsed() {
     setLeftCollapsed((v) => {
@@ -130,6 +145,12 @@ export default function LeftPanel() {
       {leftPanelView === 'list' && (
         <>
           <UploadZone onFiles={onUpload} />
+          {library.error && (
+            <div className="msg-error" role="alert">
+              Could not refresh the library. <button className="ghost-btn" onClick={library.retry}>Retry</button>
+            </div>
+          )}
+          {actionError && <div className="msg-error" role="alert">{actionError}</div>}
           <div className="material-list-wrap">
             <div className="list-section-head">
               <span>library</span>

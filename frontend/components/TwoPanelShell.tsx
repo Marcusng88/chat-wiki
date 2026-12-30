@@ -1,8 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
-import { useChatStore } from '@/store/useChatStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
 import { account, browserMode, signOut } from '@/lib/session'
@@ -80,19 +78,19 @@ function Resizer() {
 
 function AppHeader() {
   const { setMobileDrawerOpen } = useUIStore()
-  const { setThreadId } = useChatStore()
   const [menuOpen, setMenuOpen] = useState(false)
   const [userEmail, setUserEmail] = useState<string | null>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const router = useRouter()
+  const [signOutError, setSignOutError] = useState(false)
   const requestConfirm = useConfirm()
 
   useEffect(() => {
-    account().then((user) => {
-      setUserEmail(user?.email ?? null)
-      if (user?.id) setThreadId(`${user.id}-${Date.now()}`)
-    })
-  }, [setThreadId])
+    let mounted = true
+    account()
+      .then((user) => { if (mounted) setUserEmail(user?.email ?? null) })
+      .catch(() => { if (mounted) setUserEmail(null) })
+    return () => { mounted = false }
+  }, [])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -117,9 +115,15 @@ function AppHeader() {
       cancelText: 'Stay',
     })
     if (!ok) return
-    await signOut()
-    if (!browserMode) router.push('/sign-in')
-  }, [requestConfirm, router])
+    setSignOutError(false)
+    try {
+      await signOut()
+      if (!browserMode) window.location.replace('/sign-in')
+    } catch {
+      setSignOutError(true)
+      setMenuOpen(true)
+    }
+  }, [requestConfirm])
 
   return (
     <header className="app-header">
@@ -164,6 +168,7 @@ function AppHeader() {
                 <div className="account-name">{userEmail?.split('@')[0] ?? 'You'}</div>
                 <div className="account-email">{userEmail ?? ''}</div>
               </div>
+              {signOutError && <div className="msg-error" role="alert">Could not sign out. Try again.</div>}
               <div className="row-menu-sep" />
               <button className="account-item">
                 <Eye />

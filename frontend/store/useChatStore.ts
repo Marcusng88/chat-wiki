@@ -1,8 +1,7 @@
 'use client'
 
 import { create } from 'zustand'
-import { newThread } from '@/lib/session'
-import type { AgentMessage, Block, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
+import type { AgentMessage, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
 import type { ChatAction } from '@/lib/contract/events'
 
 const CONFLICT_LABELS: Record<string, string> = {
@@ -23,11 +22,12 @@ interface ChatState {
   isStreaming: boolean
   pendingHITL: boolean
   threadId: string | null
+  activeRunId: string | null
 }
 
 interface ChatActions {
   dispatch: (action: ChatAction) => void
-  clearMessages: () => Promise<void>
+  clearMessages: () => void
   setThreadId: (id: string | null) => void
   setIsStreaming: (value: boolean) => void
   setPendingHITL: (value: boolean) => void
@@ -41,6 +41,7 @@ const initialState: ChatState = {
   isStreaming: false,
   pendingHITL: false,
   threadId: null,
+  activeRunId: null,
 }
 
 function ensureTurn(state: ChatState): { turnId: string; messages: Message[] } {
@@ -122,7 +123,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           let parsed: Record<string, unknown> = {}
           try { parsed = JSON.parse(accumulated) } catch { /* keep empty */ }
 
-          const { [action.stepId]: _dropped, ...restArgs } = state.streamingArgs
+          const restArgs = { ...state.streamingArgs }
+          delete restArgs[action.stepId]
           const turnId = state.currentTurnId
           return {
             streamingArgs: restArgs,
@@ -180,7 +182,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
         }
 
         case 'BLOCK_CLOSED': {
-          const { [action.blockId]: _dropped, ...restBlocks } = state.streamingBlocks
+          const restBlocks = { ...state.streamingBlocks }
+          delete restBlocks[action.blockId]
           return { streamingBlocks: restBlocks }
         }
 
@@ -188,7 +191,6 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           return {
             messages: [...state.messages.filter((m) => m.role !== 'typing'), { role: 'typing', id: 'typing' }],
             isStreaming: true,
-            pendingHITL: false,
           }
         }
 
@@ -199,10 +201,10 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           // nonce, re-surfacing the same conflict reuses the old component
           // instance and its stale resolvedAs state (shows the prior
           // confirmation instead of a live card).
-          const idPrefix = 'hitl-' + conflict_id
+          const idPrefix = 'hitl-' + conflict_id + '-'
           const hitlMsg: HITLMessage = {
             role: 'hitl',
-            id: idPrefix + '-' + Date.now(),
+            id: idPrefix + crypto.randomUUID(),
             ts: nowTs(),
             conflictType: conflict_type,
             title: CONFLICT_LABELS[conflict_type] ?? conflict_type,
@@ -234,11 +236,14 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           }
         }
 
+        case 'LIBRARY_REFRESH_FAILED':
         case 'RUN_ERROR': {
           const errBlock: ErrorBlock = {
             type: 'error',
             id: 'err-block-' + Date.now(),
-            message: action.message || 'Something went wrong. Try again.',
+            message: action.type === 'LIBRARY_REFRESH_FAILED'
+              ? 'Your review was sent. Refresh the library to update the source status.'
+              : action.message || 'Something went wrong. Try again.',
           }
           const errMsg: AgentMessage = {
             role: 'agent',
@@ -246,6 +251,9 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             ts: nowTs(),
             blocks: [errBlock],
             sources: [],
+          }
+          if (action.type === 'LIBRARY_REFRESH_FAILED') {
+            return { messages: [...state.messages, errMsg] }
           }
           return {
             messages: [...state.messages.filter((m) => m.role !== 'typing'), errMsg],
@@ -261,10 +269,7 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
       }
     }),
 
-  clearMessages: async () => {
-    const threadId = await newThread()
-    set({ ...initialState, threadId })
-  },
+  clearMessages: () => set(initialState),
 
   setThreadId: (id) => set({ threadId: id }),
   setIsStreaming: (value) => set({ isStreaming: value }),

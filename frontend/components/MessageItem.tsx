@@ -1,6 +1,6 @@
 'use client'
 import { memo, useCallback } from 'react'
-import type { AgentMessage, Message, MessageSource } from '@/lib/types'
+import type { Message } from '@/lib/types'
 import { useChatStore } from '@/store/useChatStore'
 import HITLCard from './HITLCard'
 import OpenUIRenderer from './OpenUIRenderer'
@@ -9,12 +9,11 @@ import ToolCallStream from './ToolCallStream'
 interface Props {
   msg: Message
   onOpenDoc?: (docId: string) => void
-  onResolveHitl?: (choice: string, notes?: string) => void
+  onResolveHitl?: (choice: string, notes?: string) => Promise<boolean>
   onQuery?: (text: string) => void
 }
 
 function MessageItem({ msg, onOpenDoc, onResolveHitl, onQuery }: Props) {
-  const openDoc = onOpenDoc ?? (() => {})
   const isStreaming = useChatStore((s) => s.isStreaming)
 
   const handleAction = useCallback((event: unknown) => {
@@ -90,7 +89,7 @@ function MessageItem({ msg, onOpenDoc, onResolveHitl, onQuery }: Props) {
           }
           // error block
           return (
-            <div key={block.id} className="msg-error">
+            <div key={block.id} className="msg-error" role="alert">
               {block.message}
             </div>
           )

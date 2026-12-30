@@ -67,7 +67,7 @@ export default function MaterialRow({ doc, active = false, onClick, onDelete, co
   const isFailed = FAILED_STATUSES.has(doc.status) || doc.status === 'unsupported'
 
   const hint = isFailed
-    ? `Couldn't read this file${doc.failReason ? ' — ' + doc.failReason : ''}. Open the menu to try again or remove it.`
+    ? doc.failReason ?? 'Could not read this file. Remove it and try uploading a fresh copy.'
     : doc.hasConflict
       ? `Two of your files disagree on something here. When it matters for an answer, the assistant will ask you which one to trust.`
       : null
@@ -144,7 +144,7 @@ export default function MaterialRow({ doc, active = false, onClick, onDelete, co
               <Eye /><span>Open</span>
             </button>
             <div className="row-menu-sep" />
-            <button className="danger" onClick={handleDelete}>
+            <button className="danger" onClick={handleDelete} disabled={isBusy}>
               <Trash /><span>Delete source</span>
             </button>
           </div>

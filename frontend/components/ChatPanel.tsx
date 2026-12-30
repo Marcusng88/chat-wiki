@@ -46,13 +46,9 @@ export default function ChatPanel() {
   }, [isStreaming, pendingHITL, chat])
 
   const resolveHITL = useCallback((choice: string, notes?: string) => {
-    if (choice === 'reject') {
-      chat.resolveHITL('reject')
-    } else if (choice === 'modify') {
-      chat.resolveHITL('modify', undefined, notes)
-    } else {
-      chat.resolveHITL('approve', choice)
-    }
+    if (choice === 'reject') return chat.resolveHITL('reject')
+    if (choice === 'modify') return chat.resolveHITL('modify', undefined, notes)
+    return chat.resolveHITL('approve', choice)
   }, [chat])
 
   const handleNewChat = useCallback(async () => {
@@ -63,7 +59,7 @@ export default function ChatPanel() {
       cancelText: 'Keep this one',
     })
     if (!ok) return
-    await clearMessages()
+    clearMessages()
   }, [requestConfirm, clearMessages])
 
   const readyCount = documents.filter((d) => d.status === DOCUMENT_STATUS.READY).length
