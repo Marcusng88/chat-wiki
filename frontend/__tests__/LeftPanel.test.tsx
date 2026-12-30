@@ -73,7 +73,7 @@ describe('LeftPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete source' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('Delete "architecture.pdf"?')
     expect(deleteDocument).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Delete', exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: /^Delete$/ }))
     await waitFor(() => expect(deleteDocument).toHaveBeenCalledWith(source.id))
     expect(screen.queryByTitle(source.title)).toBeNull()
     expect(screen.getByTitle(otherSource.title)).toBeInTheDocument()

@@ -99,7 +99,7 @@ export function useChat() {
       })
        
       .subscribe({
-        next(event: any) {
+        next(event) {
           const action = agUiEventToAction(event)
           if (action) useChatStore.getState().dispatch(action)
         },
@@ -140,7 +140,7 @@ export function useChat() {
         })
          
         .subscribe({
-          next(event: any) {
+          next(event) {
             const chatAction = agUiEventToAction(event)
             if (!chatAction) return
             useChatStore.getState().dispatch(chatAction)

@@ -2,7 +2,7 @@
 
 import { create } from 'zustand'
 import { newThread } from '@/lib/session'
-import type { AgentMessage, Block, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
+import type { AgentMessage, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
 import type { ChatAction } from '@/lib/contract/events'
 
 const CONFLICT_LABELS: Record<string, string> = {
@@ -122,7 +122,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           let parsed: Record<string, unknown> = {}
           try { parsed = JSON.parse(accumulated) } catch { /* keep empty */ }
 
-          const { [action.stepId]: _dropped, ...restArgs } = state.streamingArgs
+          const restArgs = { ...state.streamingArgs }
+          delete restArgs[action.stepId]
           const turnId = state.currentTurnId
           return {
             streamingArgs: restArgs,
@@ -180,7 +181,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
         }
 
         case 'BLOCK_CLOSED': {
-          const { [action.blockId]: _dropped, ...restBlocks } = state.streamingBlocks
+          const restBlocks = { ...state.streamingBlocks }
+          delete restBlocks[action.blockId]
           return { streamingBlocks: restBlocks }
         }
 

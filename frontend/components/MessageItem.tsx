@@ -1,6 +1,6 @@
 'use client'
 import { memo, useCallback } from 'react'
-import type { AgentMessage, Message, MessageSource } from '@/lib/types'
+import type { Message } from '@/lib/types'
 import { useChatStore } from '@/store/useChatStore'
 import HITLCard from './HITLCard'
 import OpenUIRenderer from './OpenUIRenderer'
@@ -14,7 +14,6 @@ interface Props {
 }
 
 function MessageItem({ msg, onOpenDoc, onResolveHitl, onQuery }: Props) {
-  const openDoc = onOpenDoc ?? (() => {})
   const isStreaming = useChatStore((s) => s.isStreaming)
 
   const handleAction = useCallback((event: unknown) => {

@@ -1,5 +1,5 @@
 'use client'
-import { useState, useRef, useEffect, useCallback, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { createLibrary, defineComponent, useTriggerAction, useIsStreaming, type DefinedComponent, type Library } from '@openuidev/react-lang'
 import { openuiChatLibrary, openuiChatComponentGroups } from '@openuidev/react-ui/genui-lib'
 import * as AccordionPrimitive from '@radix-ui/react-accordion'
@@ -24,37 +24,10 @@ function SectionBlockFixed({ props, renderNode }: SBProps) {
   const items: any[] = props.sections ?? []
   const isFoldable = props.isFoldable !== false
   const isStreaming = useIsStreaming()
-  const firstItemValue = items[0]?.props?.value
-  const [openItems, setOpenItems] = useState<string[]>([])
-  const userSelected = useRef(false)
-  const prevLengthRef = useRef(0)
-  const prevIsStreaming = useRef(isStreaming)
-
-  useEffect(() => {
-    if (items.length === 0) return
-    if (isStreaming && items.length > prevLengthRef.current && !userSelected.current) {
-      const last = items[items.length - 1]
-      const lastValue = last?.props?.value
-      if (lastValue) setOpenItems(prev => prev.includes(lastValue) ? prev : [...prev, lastValue])
-    } else {
-      setOpenItems(prev => prev.length === 0 && firstItemValue ? [firstItemValue] : prev)
-    }
-    prevLengthRef.current = items.length
-  }, [items.length, isStreaming, firstItemValue])
-
-  useEffect(() => {
-    if (prevIsStreaming.current && !isStreaming && !userSelected.current && items.length > 0) {
-      setOpenItems(firstItemValue ? [firstItemValue] : [])
-    }
-    prevIsStreaming.current = isStreaming
-    // intentionally omit firstItemValue/items.length — mirrors official OpenUI impl
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isStreaming])
-
-  const handleValueChange = useCallback((value: string[]) => {
-    userSelected.current = true
-    setOpenItems(value ?? [])
-  }, [])
+  // Follow incoming sections until the reader makes a selection, including closing all.
+  const [selected, setSelected] = useState<string[] | null>(null)
+  const values = items.map((item, index) => String(item?.props?.value ?? index))
+  const openItems = selected ?? (isStreaming ? values : values.slice(0, 1))
 
   if (!isFoldable) {
     return (
@@ -78,11 +51,11 @@ function SectionBlockFixed({ props, renderNode }: SBProps) {
     <AccordionPrimitive.Root
       type="multiple"
       value={openItems}
-      onValueChange={handleValueChange}
+      onValueChange={setSelected}
       className="openui-foldable-section-root"
     >
       {items.map((item, index) => (
-        <AccordionPrimitive.Item key={index} value={String(item?.props?.value ?? index)} className="openui-foldable-section-item">
+        <AccordionPrimitive.Item key={index} value={values[index]} className="openui-foldable-section-item">
           <AccordionPrimitive.Header className="openui-foldable-section-header">
             <AccordionPrimitive.Trigger className="openui-foldable-section-trigger">
               <div className="openui-foldable-section-trigger-content-wrapper">
