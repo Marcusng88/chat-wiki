@@ -37,6 +37,7 @@ async def resolve_conflict(
     conflict = await fetch_conflict_with_docs(conflict_id, user_id)
     if not conflict:
         return f"Conflict {conflict_id} not found or already resolved."
+    conflict_id = conflict["id"]
 
     stance_by_id = {
         s.get("document_id"): s.get("stance", "")

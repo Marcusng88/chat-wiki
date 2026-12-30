@@ -1,3 +1,4 @@
+import asyncio
 from unittest.mock import AsyncMock, Mock
 
 import pytest
@@ -62,3 +63,33 @@ async def test_resolver_scopes_scan_and_releases_after_model_failure(monkeypatch
     build.return_value = agent
     await resolution.run_resolver("verified-owner")
     assert agent.ainvoke.call_args.kwargs["config"]["configurable"] == {"user_id": "verified-owner"}
+
+
+@pytest.mark.asyncio
+async def test_overlapping_scan_requests_process_newly_ready_documents_once(monkeypatch):
+    first_started = asyncio.Event()
+    release_first = asyncio.Event()
+    ready = ["first document"]
+    scanned = []
+
+    async def scan(*args, **kwargs):
+        assert kwargs["config"]["configurable"]["user_id"] == "verified-owner"
+        current = ready.copy()
+        if not first_started.is_set():
+            first_started.set()
+            await release_first.wait()
+        scanned.append(current)
+
+    agent = Mock(ainvoke=AsyncMock(side_effect=scan))
+    monkeypatch.setattr(resolution, "build_conflict_resolver_agent", Mock(return_value=agent))
+    first_scan = asyncio.create_task(resolution.run_resolver("verified-owner"))
+    await asyncio.wait_for(first_started.wait(), timeout=5)
+    try:
+        ready.append("newly ready document")
+        await resolution.run_resolver("verified-owner")
+        await resolution.run_resolver("verified-owner")
+    finally:
+        release_first.set()
+        await first_scan
+
+    assert scanned == [["first document"], ["first document", "newly ready document"]]

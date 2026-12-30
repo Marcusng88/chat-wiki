@@ -164,9 +164,11 @@ def test_raw_and_delete_resolve_ids_for_verified_owner(client, monkeypatch):
         assert doc_id == DOCUMENT
         return "fact A\n\nfact B" if user == USER_A else None
 
+    legacy_path = f"users/{USER_A}/documents/{DOCUMENT}_Quarterly review – résumé.pdf"
+
     async def find_document(doc_id, user):
         assert doc_id == DOCUMENT
-        return owned_row() if user == USER_A else None
+        return {**owned_row(), "storage_path": legacy_path} if user == USER_A else None
 
     delete = Mock(side_effect=[RuntimeError("fixture unavailable"), None])
     remove = AsyncMock()
@@ -183,6 +185,7 @@ def test_raw_and_delete_resolve_ids_for_verified_owner(client, monkeypatch):
     assert client.delete(path, headers=bearer()).status_code == 502
     remove.assert_not_awaited()
     assert client.delete(path, headers=bearer()).status_code == 204
+    assert [call.args for call in delete.call_args_list] == [(legacy_path,), (legacy_path,)]
     remove.assert_awaited_once_with(DOCUMENT, USER_A)
 
 
@@ -212,10 +215,20 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
     from langgraph.graph import END, START, MessagesState, StateGraph
     from langgraph.types import interrupt
 
+    scopes = {
+        "account A source": str(uuid4()),
+        "new thread source": str(uuid4()),
+        "account B source": str(uuid4()),
+        "second review on same thread": str(uuid4()),
+    }
+    decisions = []
+
     async def review(state, config):
         question = state["messages"][-1].content
         identity = config["configurable"]["user_id"]
-        decision = interrupt({"fixture": question, "owner": identity})
+        conflict_id = scopes[question]
+        decision = interrupt({"fixture": question, "owner": identity, "conflict_id": conflict_id})
+        decisions.append((identity, conflict_id, decision["action"]))
         return {"messages": [AIMessage(content=f"reviewed {question} using {decision['action']}")]}
 
     builder = StateGraph(MessagesState)
@@ -238,17 +251,41 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
 
     invalid = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command={"resume": {}}))
     assert invalid.status_code == 422
-    stale = chat_input("unopened", command={"resume": {"action": "reject"}})
+    for action in ("approve", "modify", "reject"):
+        no_conflict = {"resume": {"action": action, "preferred_document_id": str(DOCUMENT)}}
+        missing_id = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command=no_conflict))
+        assert missing_id.status_code == 422
+    first_reject = {"resume": {"action": "reject", "conflict_id": scopes["account A source"]}}
+    stale = chat_input("unopened", command=first_reject)
     assert "No review is pending on this thread" in client.post(
         "/agent/chat", headers=bearer(), json=stale,
     ).text
 
-    resume = chat_input(shared, command={"resume": {"action": "reject"}}, nodeName="ignored")
+    resume = chat_input(shared, command=first_reject, nodeName="ignored")
     reviewed = client.post("/agent/chat", headers=bearer(), json=resume)
     assert reviewed.status_code == 200
     assert "RUN_FINISHED" in reviewed.text and "RUN_ERROR" not in reviewed.text
     assert f'"threadId":"{shared}"' in reviewed.text
     assert f"{USER_A}:{shared}" not in reviewed.text
+    assert decisions == [(USER_A, scopes["account A source"], "reject")]
+
+    next_review = client.post(
+        "/agent/chat", headers=bearer(), json=chat_input(shared, "second review on same thread"),
+    )
+    assert "on_interrupt" in next_review.text and scopes["second review on same thread"] in next_review.text
+
+    replay = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command=first_reject))
+    assert '"code":"review_conflict_mismatch"' in replay.text
+    assert decisions == [(USER_A, scopes["account A source"], "reject")]
+
+    second_approval = {"resume": {
+        "action": "approve",
+        "conflict_id": scopes["second review on same thread"],
+        "preferred_document_id": str(DOCUMENT),
+    }}
+    approved = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command=second_approval))
+    assert "RUN_FINISHED" in approved.text and "RUN_ERROR" not in approved.text
+    assert decisions[-1] == (USER_A, scopes["second review on same thread"], "approve")
 
     untouched = client.post("/agent/chat", headers=bearer(USER_B), json=chat_input(shared, "still pending"))
     assert "account B source" in untouched.text and "account A source" not in untouched.text
