@@ -289,3 +289,36 @@ async def test_deepagents_tool_round_trip_and_structured_fallback(provider):
 
     assert state["structured_response"] == Answer(text="found synthetic")
     assert attempts == ["api.openai.com", "api.deepseek.com"] * 2
+
+
+def test_partial_stream_reports_one_public_error_without_retry(provider, monkeypatch):
+    from fastapi.testclient import TestClient
+    from app.api import chat
+    from app.agents.chat.agent import build_chat_agent
+    from main import app
+
+    attempts = []
+
+    async def interrupted(*args, **kwargs):
+        attempts.append("started")
+        yield ChatGenerationChunk(message=AIMessageChunk(content="partial"))
+        raise TimeoutError("private provider response")
+
+    monkeypatch.setattr(ChatOpenAI, "_astream", interrupted)
+    monkeypatch.setattr(chat, "_chat_agent", build_chat_agent)
+    app.dependency_overrides[chat.get_user_id] = lambda: "fixture"
+    try:
+        response = TestClient(app).post("/agent/chat", json={
+            "threadId": "partial-thread",
+            "runId": "partial-run",
+            "messages": [{"id": "one", "role": "user", "content": "Question"}],
+            "tools": [], "context": [], "state": {}, "forwardedProps": {},
+        })
+    finally:
+        app.dependency_overrides.pop(chat.get_user_id)
+    events = [json.loads(line[5:]) for line in response.text.splitlines() if line.startswith("data:")]
+    assert response.status_code == 200
+    assert attempts == ["started"]
+    assert any(event.get("delta") == "partial" for event in events)
+    assert [event["type"] for event in events if event["type"] in ("RUN_FINISHED", "RUN_ERROR")] == ["RUN_ERROR"]
+    assert "private provider response" not in response.text

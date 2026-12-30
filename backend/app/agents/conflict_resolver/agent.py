@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from deepagents import create_deep_agent
-from langchain.agents.middleware import ModelRetryMiddleware, SummarizationMiddleware
+from langchain.agents.middleware import ModelRetryMiddleware
 
 from app.agents.conflict_resolver.tools.flag import mark_scanned, save_conflict
 from app.agents.conflict_resolver.tools.scan import (
@@ -13,7 +13,7 @@ from app.agents.conflict_resolver.tools.scan import (
 from app.utils.model_fallback import is_transient_model_error
 from app.utils.model_provider import get_llm
 
-_AGENTS_MD = str(Path(__file__).parent / "AGENTS.md")
+_PROMPT = Path(__file__).with_name("AGENTS.md").read_text(encoding="utf-8")
 
 
 def build_conflict_resolver_agent():
@@ -40,7 +40,7 @@ def build_conflict_resolver_agent():
     return create_deep_agent(
         model=llm,
         tools=tools,
-        memory=[_AGENTS_MD],
+        system_prompt=_PROMPT,
         middleware=middleware,
         checkpointer=None,
         name="conflict-resolver",
