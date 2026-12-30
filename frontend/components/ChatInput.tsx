@@ -1,8 +1,6 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Send } from './Icons'
-import { browserMode } from '@/lib/session'
-import { useUIStore } from '@/store/useUIStore'
 
 type Props = {
   onSend: (text: string) => void
@@ -16,8 +14,6 @@ type Props = {
 // reconciled every message → typing lag scaling with message count.)
 export default function ChatInput({ onSend, isStreaming, pendingHITL, readyCount }: Props) {
   const [input, setInput] = useState('')
-  const [keyword, setKeyword] = useState(false)
-  const status = useUIStore(s=>s.localStatus)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
   const autoSize = useCallback(() => {
@@ -33,12 +29,11 @@ export default function ChatInput({ onSend, isStreaming, pendingHITL, readyCount
     const text = input.trim()
     if (!text || isStreaming || pendingHITL) return
     setInput('')
-    onSend(keyword ? '/search '+text : text)
+    onSend(text)
   }, [input, isStreaming, pendingHITL, onSend])
 
   return (
     <div className="chat-input-wrap">
-      {browserMode && <div className="local-info" role="status">{status || (keyword ? 'Keyword search · exact passages' : 'Local AI downloads ~143 MB on first use')}</div>}
       <div className={`chat-input${isStreaming || pendingHITL ? ' disabled' : ''}`}>
         <textarea
           ref={taRef}
@@ -61,7 +56,7 @@ export default function ChatInput({ onSend, isStreaming, pendingHITL, readyCount
             <span className="pip" />
             {readyCount} sources in scope
           </span>
-          {browserMode ? <button className="ghost-btn" type="button" aria-pressed={keyword} onClick={()=>setKeyword(!keyword)}>{keyword ? 'Search' : 'AI answer'} ⇄</button> : <span className="hint">⏎ send · ⇧⏎ newline</span>}
+          <span className="hint">⏎ send · ⇧⏎ newline</span>
           <button
             className="send"
             onClick={submit}

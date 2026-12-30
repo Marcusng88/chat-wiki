@@ -70,7 +70,7 @@
 .chat-empty .ce-cap .dot { width: 3px; height: 3px; border-radius: 999px; background: var(--text-muted); }
 
 /* ── Message rows ── */
-.msg-row { display: flex; flex-direction: column; max-width: 100%; }
+.msg-row { display: flex; flex-direction: column; max-width: 100%; overflow-wrap: anywhere; }
 .msg-row.user { align-items: flex-end; }
 .msg-row.agent { align-items: flex-start; }
 .msg-row.hitl { align-items: stretch; }
@@ -394,3 +394,12 @@
 [data-theme="light"] .tcs-live-pill { background: rgba(6,182,212,0.04); }
 [data-theme="light"] .tcs-detail { background: rgba(10,10,20,0.03); }
 [data-theme="light"] .tcs-trace-node { border-color: var(--panel-bg); background: var(--text-muted); }
+
+@media (max-width: 560px) {
+  .chat-body { padding: 14px; }
+  .chat-empty { padding: 12px 0; }
+  .chat-empty .suggestion-chip { white-space: normal; text-align: left; }
+  .chat-empty .ce-cap { letter-spacing: 0; }
+  .msg-row.user .msg-bubble,
+  .msg-row.agent .msg-bubble { max-width: 100%; }
+}

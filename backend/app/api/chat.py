@@ -20,6 +20,7 @@ _active_threads: set[str] = set()
 class _ReviewDecision(BaseModel):
     action: Literal["approve", "modify", "reject"]
     conflict_id: UUID
+    review_id: UUID
     preferred_document_id: UUID | None = None
     notes: str | None = None
 
@@ -93,14 +94,15 @@ async def chat_endpoint(
                     ))
                     return
                 # The adapter resumes with one scalar decision, so it must
-                # have exactly one pending card with the same conflict ID.
+                # have exactly one pending card with the same conflict and review IDs.
                 if (
                     len(pending) != 1
                     or not isinstance(pending[0], dict)
                     or pending[0].get("conflict_id") != str(decision.conflict_id)
+                    or pending[0].get("review_id") != str(decision.review_id)
                 ):
                     yield encoder.encode(RunErrorEvent(
-                        message="This review decision no longer matches the pending conflict",
+                        message="This review decision no longer matches the pending card",
                         code="review_conflict_mismatch",
                     ))
                     return

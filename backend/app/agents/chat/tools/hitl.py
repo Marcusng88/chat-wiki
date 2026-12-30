@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
@@ -64,6 +66,7 @@ async def resolve_conflict(
 
     decision = interrupt({
         "conflict_id": conflict_id,
+        "review_id": str(uuid4()),
         "conflict_type": conflict["conflict_type"],
         "detail": conflict.get("detail") or "",
         "recommendation": recommendation,

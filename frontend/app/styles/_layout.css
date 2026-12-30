@@ -142,6 +142,8 @@ body.resizing .resizer::before { background: var(--accent); height: 56px; }
 }
 .back-btn:hover { color: var(--accent); }
 
+.mobile-backdrop { display: none; }
+
 /* ── Mobile ── */
 @media (max-width: 880px) {
   .shell { padding: 12px; }
@@ -163,6 +165,7 @@ body.resizing .resizer::before { background: var(--accent); height: 56px; }
   }
   .panel.left-panel.open { transform: translateX(0); }
   .mobile-backdrop {
+    display: block;
     position: fixed;
     inset: var(--header-h) 0 0 0;
     background: rgba(0, 0, 0, 0.55);

@@ -1,9 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import ThemeToggle from '@/components/ThemeToggle'
 import { createClient } from '@/lib/supabase'
+
+const subscribeToCallbackError = () => () => {}
 
 export default function SignInPage() {
   const router = useRouter()
@@ -13,31 +15,50 @@ export default function SignInPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
+  // The callback error comes from a full-page redirect and stays fixed for this page.
+  const callbackError = useSyncExternalStore(
+    subscribeToCallbackError,
+    () => new URLSearchParams(window.location.search).get('error') === 'auth',
+    () => false,
+  )
+  const message = error ?? (callbackError
+    ? 'This sign-in link could not be verified. Sign in or request a fresh link.'
+    : null)
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError(null)
     setLoading(true)
-    const supabase = createClient()
-    const { error: authError } = await supabase.auth.signInWithPassword({ email, password })
-    setLoading(false)
-    if (authError) {
-      setError("Email or password doesn't look right. Try again.")
-      return
+    try {
+      const { error: authError } = await createClient().auth.signInWithPassword({ email, password })
+      if (authError) {
+        setError("Email or password doesn't look right. Try again.")
+        return
+      }
+      router.push('/')
+    } catch {
+      setError('Could not sign in. Try again.')
+    } finally {
+      setLoading(false)
     }
-    router.push('/')
   }
 
   async function handleGoogle() {
     setLoading(true)
     setError(null)
-    const supabase = createClient()
-    const redirectTo = typeof window !== 'undefined' ? `${window.location.origin}/auth/callback` : '/auth/callback'
-    const { error: authError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } })
-    if (authError) {
-      setError('Could not sign in with Google. Try again.')
-      setLoading(false)
+    try {
+      const redirectTo = new URL('/auth/callback', window.location.origin).href
+      const { error: authError } = await createClient().auth.signInWithOAuth({
+        provider: 'google',
+        options: { redirectTo },
+      })
+      // On success: OAuth redirect navigates away — do not setLoading(false)
+      if (!authError) return
+    } catch {
+      // Auth requests can reject before returning a Supabase error.
     }
-    // On success: OAuth redirect navigates away — do not setLoading(false)
+    setError('Could not sign in with Google. Try again.')
+    setLoading(false)
   }
 
   return (
@@ -74,8 +95,8 @@ export default function SignInPage() {
 
           {/* form */}
           <form className="signin-form" onSubmit={handleSubmit} aria-label="Sign in form">
-            {error && (
-              <div className="signin-err" role="alert">{error}</div>
+            {message && (
+              <div className="signin-err" role="alert">{message}</div>
             )}
 
             {/* email */}

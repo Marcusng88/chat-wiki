@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = new URL(request.url)
   const code = searchParams.get('code')
-  const next = searchParams.get('next') ?? '/'
+  const destination = searchParams.get('next') === '/update-password' ? '/update-password' : '/'
 
   if (code) {
     const cookieStore = await cookies()
@@ -23,11 +23,19 @@ export async function GET(request: NextRequest) {
         },
       }
     )
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
-      return NextResponse.redirect(`${origin}${next}`)
+    try {
+      const { error } = await supabase.auth.exchangeCodeForSession(code)
+      if (!error) return authRedirect(destination)
+    } catch {
+      // A failed exchange leaves the user on the sign-in recovery path.
     }
   }
 
-  return NextResponse.redirect(`${origin}/sign-in?error=auth`)
+  return authRedirect('/sign-in?error=auth')
+
+  function authRedirect(path: string) {
+    const response = NextResponse.redirect(new URL(path, origin))
+    response.headers.set('Cache-Control', 'private, no-store')
+    return response
+  }
 }
