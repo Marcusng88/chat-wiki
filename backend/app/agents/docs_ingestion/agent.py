@@ -8,6 +8,7 @@ from app.agents.docs_ingestion.tools.extract import extract_text
 from app.agents.docs_ingestion.tools.index import save_index
 from app.agents.docs_ingestion.tools.status import update_status
 from app.agents.docs_ingestion.tools.wiki import read_chunks_batch, save_wiki
+from app.utils.model_fallback import is_transient_model_error
 from app.utils.model_provider import get_llm
 
 _AGENTS_MD = str(Path(__file__).parent / "AGENTS.md")
@@ -31,7 +32,12 @@ def build_document_processor_agent():
             retry_on=(TimeoutError, ConnectionError),
             max_retries=2,
         ),
-        ModelRetryMiddleware(max_retries=3, backoff_factor=2.0),
+        ModelRetryMiddleware(
+            max_retries=3,
+            backoff_factor=2.0,
+            retry_on=is_transient_model_error,
+            on_failure="error",
+        ),
     ]
 
     return create_deep_agent(
@@ -41,5 +47,4 @@ def build_document_processor_agent():
         middleware=middleware,
         checkpointer=None,
         name="document-processor",
-        debug=True,
     )

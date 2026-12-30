@@ -9,8 +9,12 @@ class Settings(BaseSettings):
     database_url: str
     supabase_jwt_secret: str
 
+    llm_model: str = "openai:gpt-5.4-mini-2026-03-17"
+    llm_fallback_models: str = ""
     openai_api_key: str = ""
     google_api_key: str = ""
+    deepseek_api_key: str = ""
+    openai_embeddings_api_key: str = ""
 
     langsmith_tracing: bool = False
     langsmith_api_key: str = ""

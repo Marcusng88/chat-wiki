@@ -10,6 +10,7 @@ from app.agents.conflict_resolver.tools.scan import (
     get_doc_wiki,
     list_unscanned_docs,
 )
+from app.utils.model_fallback import is_transient_model_error
 from app.utils.model_provider import get_llm
 
 _AGENTS_MD = str(Path(__file__).parent / "AGENTS.md")
@@ -28,7 +29,12 @@ def build_conflict_resolver_agent():
     ]
 
     middleware = [
-        ModelRetryMiddleware(max_retries=3, backoff_factor=2.0),
+        ModelRetryMiddleware(
+            max_retries=3,
+            backoff_factor=2.0,
+            retry_on=is_transient_model_error,
+            on_failure="error",
+        ),
     ]
 
     return create_deep_agent(
@@ -38,5 +44,4 @@ def build_conflict_resolver_agent():
         middleware=middleware,
         checkpointer=None,
         name="conflict-resolver",
-        debug=True,
     )

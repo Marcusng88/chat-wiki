@@ -21,6 +21,7 @@ from app.agents.chat.tools import (
     check_conflicts,
     resolve_conflict,
 )
+from app.utils.model_fallback import is_transient_model_error
 from app.utils.model_provider import get_llm
 
 _AGENTS_MD = str(Path(__file__).parent / "AGENTS.md")
@@ -52,10 +53,14 @@ def build_chat_agent() -> LangGraphAgent:
             # Bound the forced drilling loop so it can't spam tools.
             ToolCallLimitMiddleware(run_limit=15, exit_behavior="continue"),
             # Transient model-call errors → retry with backoff.
-            ModelRetryMiddleware(max_retries=3, backoff_factor=2.0),
+            ModelRetryMiddleware(
+                max_retries=3,
+                backoff_factor=2.0,
+                retry_on=is_transient_model_error,
+                on_failure="error",
+            ),
         ],
         checkpointer=_checkpointer,
         name="chat-agent",
-        debug=True,
     )
     return LangGraphAgent(name="chat-agent", graph=graph)

@@ -42,7 +42,7 @@ def _extract_pdf(data: bytes) -> str:
                         {"type": "image_url", "image_url": {"url": f"data:image/{ext};base64,{b64}"}},
                     ]
                 )
-                description = llm.invoke([msg]).content
+                description = llm.invoke([msg]).text
                 parts.append(description)
 
     return "\n\n".join(parts)
@@ -108,7 +108,7 @@ def _extract_image(data: bytes, mime: str = "jpeg") -> str:
             {"type": "image_url", "image_url": {"url": f"data:image/{mime};base64,{b64}"}},
         ]
     )
-    return llm.invoke([msg]).content
+    return llm.invoke([msg]).text
 
 
 @tool(parse_docstring=True)
