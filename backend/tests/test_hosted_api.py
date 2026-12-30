@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
@@ -221,13 +222,19 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
         "account B source": str(uuid4()),
         "second review on same thread": str(uuid4()),
     }
+    review_ids = {question: str(uuid4()) for question in scopes}
     decisions = []
 
     async def review(state, config):
         question = state["messages"][-1].content
         identity = config["configurable"]["user_id"]
         conflict_id = scopes[question]
-        decision = interrupt({"fixture": question, "owner": identity, "conflict_id": conflict_id})
+        decision = interrupt({
+            "fixture": question,
+            "owner": identity,
+            "conflict_id": conflict_id,
+            "review_id": review_ids[question],
+        })
         decisions.append((identity, conflict_id, decision["action"]))
         return {"messages": [AIMessage(content=f"reviewed {question} using {decision['action']}")]}
 
@@ -255,7 +262,11 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
         no_conflict = {"resume": {"action": action, "preferred_document_id": str(DOCUMENT)}}
         missing_id = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command=no_conflict))
         assert missing_id.status_code == 422
-    first_reject = {"resume": {"action": "reject", "conflict_id": scopes["account A source"]}}
+    first_reject = {"resume": {
+        "action": "reject",
+        "conflict_id": scopes["account A source"],
+        "review_id": review_ids["account A source"],
+    }}
     stale = chat_input("unopened", command=first_reject)
     assert "No review is pending on this thread" in client.post(
         "/agent/chat", headers=bearer(), json=stale,
@@ -281,6 +292,7 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
     second_approval = {"resume": {
         "action": "approve",
         "conflict_id": scopes["second review on same thread"],
+        "review_id": review_ids["second review on same thread"],
         "preferred_document_id": str(DOCUMENT),
     }}
     approved = client.post("/agent/chat", headers=bearer(), json=chat_input(shared, command=second_approval))
@@ -289,6 +301,53 @@ def test_real_adapter_scopes_checkpoints_and_validates_review(client, monkeypatc
 
     untouched = client.post("/agent/chat", headers=bearer(USER_B), json=chat_input(shared, "still pending"))
     assert "account B source" in untouched.text and "account A source" not in untouched.text
+
+
+def test_real_adapter_rejects_stale_card_when_same_conflict_resurfaces(client, monkeypatch):
+    from ag_ui_langgraph import LangGraphAgent
+    from langgraph.checkpoint.memory import MemorySaver
+    from langgraph.graph import END, START, MessagesState, StateGraph
+    from langgraph.types import interrupt
+
+    conflict_id = str(uuid4())
+    completed = []
+
+    async def review(state):
+        first = interrupt({"conflict_id": conflict_id, "review_id": str(uuid4())})
+        assert first["action"] == "modify"
+        second = interrupt({"conflict_id": conflict_id, "review_id": str(uuid4())})
+        completed.append(second["action"])
+        return {}
+
+    builder = StateGraph(MessagesState)
+    builder.add_node("review", review)
+    builder.add_edge(START, "review")
+    builder.add_edge("review", END)
+    agent = LangGraphAgent(name="fixture", graph=builder.compile(checkpointer=MemorySaver()))
+    monkeypatch.setattr(chat, "_chat_agent", lambda: agent)
+
+    def send(text=None, **props):
+        return client.post("/agent/chat", headers=bearer(), json=chat_input("same-conflict", text, **props))
+
+    def review_card(response):
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line.startswith("data: ")]
+        event = next(event for event in events if event.get("name") == "on_interrupt")
+        return json.loads(event["value"])
+
+    first = review_card(send("Review the sources"))
+    second = review_card(send(command={"resume": {"action": "modify", **first, "notes": "reconsider"}}))
+    assert first["conflict_id"] == second["conflict_id"] == conflict_id
+    assert first["review_id"] != second["review_id"]
+
+    no_review_id = send(command={"resume": {"action": "reject", "conflict_id": conflict_id}})
+    assert no_review_id.status_code == 422
+    stale = send(command={"resume": {"action": "reject", **first}})
+    assert '"code":"review_conflict_mismatch"' in stale.text
+    assert completed == []
+
+    accepted = send(command={"resume": {"action": "reject", **second}})
+    assert "RUN_FINISHED" in accepted.text and "RUN_ERROR" not in accepted.text
+    assert completed == ["reject"]
 
 
 def test_chat_unavailable_and_streaming_error(client, monkeypatch):
