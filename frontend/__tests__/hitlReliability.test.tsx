@@ -7,6 +7,7 @@ it('keeps the selected source and lets the user retry a failed review', async ()
   const message: HITLMessage = {
     role: 'hitl', id: 'fixture-review', title: 'Review sources', ts: '12:00',
     conflictId: '6b31c8cc-772c-457a-8464-d91bc9700a01',
+    reviewId: '6b31c8cc-772c-457a-8464-d91bc9700b01',
     conflictType: 'contradictory', explanation: 'The sources disagree.',
     sources: [{ id: 'a', name: 'Source A', date: '2026' }, { id: 'b', name: 'Source B', date: '2026' }],
     recommend: 'Choose a source', recommendedId: 'a',
@@ -29,5 +30,5 @@ it('keeps the selected source and lets the user retry a failed review', async ()
   fireEvent.click(submit)
   await waitFor(() => expect(screen.getByText(/saved your choice/i)).toBeInTheDocument())
   expect(onResolve).toHaveBeenCalledTimes(2)
-  expect(onResolve).toHaveBeenLastCalledWith(message.conflictId, 'b', undefined)
+  expect(onResolve).toHaveBeenLastCalledWith(message.conflictId, message.reviewId, 'b', undefined)
 })

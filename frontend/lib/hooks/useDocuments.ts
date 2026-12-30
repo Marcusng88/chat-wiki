@@ -28,8 +28,17 @@ let latestRefresh = 0
 export async function refreshDocuments(signal?: AbortSignal) {
   const refresh = ++latestRefresh
   const { documents: snapshot, setDocuments } = useDocumentStore.getState()
-  const rows = await listDocuments(signal)
+  let rows: Awaited<ReturnType<typeof listDocuments>>
+  try {
+    rows = await listDocuments(signal)
+  } catch (error) {
+    if (!signal?.aborted && refresh === latestRefresh) {
+      useDocumentStore.setState({ refreshError: true })
+    }
+    throw error
+  }
   if (signal?.aborted || refresh !== latestRefresh) return
+  useDocumentStore.setState({ refreshError: false })
 
   const original = new Map(snapshot.map((doc) => [doc.id, doc]))
   setDocuments((current) => {
@@ -57,27 +66,35 @@ export async function refreshDocuments(signal?: AbortSignal) {
 
 export function useDocuments() {
   const isProcessing = useDocumentStore((s) => s.documents.some((d) => PROCESSING_STATUSES.has(d.status)))
-  const [error, setError] = useState(false)
+  const pendingConfirmation = useDocumentStore((s) => s.documents.some(
+    (doc) => doc.confirmationPending && doc.status !== 'uploading',
+  ))
+  const error = useDocumentStore((s) => s.refreshError)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
+    // Give a lost confirmation response time to reconcile without an endless poll.
+    let confirmationChecks = pendingConfirmation ? 10 : 0
     async function refresh() {
       try {
         await refreshDocuments(controller.signal)
-        if (!controller.signal.aborted) setError(false)
       } catch {
-        if (!controller.signal.aborted) setError(true)
+        // refreshDocuments publishes the error to the library retry control.
       }
-      if (isProcessing && !controller.signal.aborted) timer = setTimeout(refresh, 3000)
+      if (controller.signal.aborted) return
+      if (isProcessing || confirmationChecks > 0) {
+        confirmationChecks -= 1
+        timer = setTimeout(refresh, 3000)
+      }
     }
     void refresh()
     return () => {
       controller.abort()
       clearTimeout(timer)
     }
-  }, [attempt, isProcessing])
+  }, [attempt, isProcessing, pendingConfirmation])
 
   return { error, retry: () => setAttempt((current) => current + 1) }
 }

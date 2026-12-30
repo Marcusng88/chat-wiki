@@ -61,6 +61,7 @@ export interface Document {
   topics?: string[]
   progress?: number
   failReason?: string
+  confirmationPending?: boolean
 }
 
 export interface MessageSource {
@@ -125,6 +126,7 @@ export interface HITLMessage {
   id: string
   ts: string
   conflictId: string
+  reviewId: string
   conflictType: string
   title: string
   explanation: string

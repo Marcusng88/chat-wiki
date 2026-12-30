@@ -6,6 +6,37 @@ import { presignDocument, uploadToStorage, confirmDocument, deleteDocument } fro
 import { fileTypeFromExtension, fileTypeToApi } from '@/lib/types'
 import type { Document } from '@/lib/types'
 
+function updateUpload(id: string, fields: Partial<Document>) {
+  useDocumentStore.getState().setDocuments((docs) =>
+    docs.map((doc) => doc.id === id ? { ...doc, ...fields } : doc),
+  )
+}
+
+function replaceUploadId(id: string, nextId: string) {
+  useDocumentStore.setState((state) => ({
+    // The server may return the durable row in a list request before presign responds.
+    documents: state.documents
+      .filter((doc) => doc.id !== nextId)
+      .map((doc) => doc.id === id ? { ...doc, id: nextId } : doc),
+    selectedDocId: state.selectedDocId === id ? nextId : state.selectedDocId,
+  }))
+}
+
+async function finishUpload(id: string) {
+  try {
+    await confirmDocument(id)
+    updateUpload(id, { status: 'uploaded', progress: undefined, confirmationPending: undefined, failReason: undefined })
+  } catch {
+    // Ingestion may already be queued when the confirmation response is lost.
+    updateUpload(id, {
+      status: 'failed',
+      progress: undefined,
+      confirmationPending: true,
+      failReason: 'Could not confirm the upload. Retry confirmation to check or start ingestion.',
+    })
+  }
+}
+
 export function useDocumentUpload() {
   const setDocuments = useDocumentStore((s) => s.setDocuments)
 
@@ -21,38 +52,38 @@ export function useDocumentUpload() {
       }
       setDocuments((prev) => [optimistic, ...prev])
 
-      function update(fields: Partial<Document>) {
-        setDocuments((prev) => prev.map((doc) => doc.id === id ? { ...doc, ...fields } : doc))
-      }
-
-      let confirming = false
       try {
         const { document_id, presigned_url } = await presignDocument(file.name, fileTypeToApi(fileType), file.name)
-        update({ id: document_id })
+        replaceUploadId(id, document_id)
         id = document_id
-
-        await uploadToStorage(presigned_url, file, (progress) => update({ progress }))
-
-        confirming = true
-        await confirmDocument(id)
-        update({ status: 'uploaded', progress: undefined })
+        await uploadToStorage(presigned_url, file, (progress) => updateUpload(id, { progress }))
       } catch {
-        const failReason = confirming
-          ? 'The upload could not be confirmed. Refresh the library to check its status.'
-          : 'The upload failed. Remove this entry and try uploading the file again.'
-        update({ status: 'failed', progress: undefined, failReason })
-        // A failed confirmation can still have queued ingestion on the server.
-        if (!confirming && id !== tempId) {
+        updateUpload(id, {
+          status: 'failed',
+          progress: undefined,
+          failReason: 'The upload failed. Remove this entry and try uploading the file again.',
+        })
+        if (id !== tempId) {
           try {
             await deleteDocument(id)
-            update({ id: tempId })
+            replaceUploadId(id, tempId)
           } catch {
-            update({ failReason: 'The upload failed. Delete the source before trying again.' })
+            updateUpload(id, { failReason: 'The upload failed. Delete the source before trying again.' })
           }
         }
+        continue
       }
+
+      await finishUpload(id)
     }
   }, [setDocuments])
 
-  return { upload }
+  const retryConfirmation = useCallback(async (id: string) => {
+    const doc = useDocumentStore.getState().documents.find((doc) => doc.id === id)
+    if (!doc?.confirmationPending || doc.status === 'uploading') return
+    updateUpload(id, { status: 'uploading', progress: 100 })
+    await finishUpload(id)
+  }, [])
+
+  return { upload, retryConfirmation }
 }

@@ -20,7 +20,7 @@ interface ChatState {
   streamingArgs: Record<string, string>
   currentTurnId: string | null
   isStreaming: boolean
-  pendingConflictId: string | null
+  pendingReview: Pick<HITLMessage, 'conflictId' | 'reviewId'> | null
   threadId: string | null
   activeRunId: string | null
 }
@@ -38,7 +38,7 @@ const initialState: ChatState = {
   streamingArgs: {},
   currentTurnId: null,
   isStreaming: false,
-  pendingConflictId: null,
+  pendingReview: null,
   threadId: null,
   activeRunId: null,
 }
@@ -194,18 +194,14 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
         }
 
         case 'INTERRUPTED': {
-          const { conflict_id, conflict_type, detail, documents, recommendation, recommended_document_id } = action.hitl
-          // Stable per-conflict prefix for dedup; nonce suffix makes the React key
-          // change on every surfacing so the card REMOUNTS fresh. Without the
-          // nonce, re-surfacing the same conflict reuses the old component
-          // instance and its stale resolvedAs state (shows the prior
-          // confirmation instead of a live card).
-          const idPrefix = 'hitl-' + conflict_id + '-'
+          const { conflict_id, review_id, conflict_type, detail, documents, recommendation, recommended_document_id } = action.hitl
+          // The per-card ID remounts the controls when the same conflict returns.
           const hitlMsg: HITLMessage = {
             role: 'hitl',
-            id: idPrefix + crypto.randomUUID(),
+            id: 'hitl-' + review_id,
             ts: nowTs(),
             conflictId: conflict_id,
+            reviewId: review_id,
             conflictType: conflict_type,
             title: CONFLICT_LABELS[conflict_type] ?? conflict_type,
             explanation: detail,
@@ -214,15 +210,14 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             recommendedId: recommended_document_id ?? undefined,
           }
           return {
-            // Drop any prior card for the same conflict (match by prefix, ignoring
-            // the nonce) so re-surfacing replaces rather than stacks duplicates.
+            // Re-surfacing the same conflict replaces its previous card.
             messages: [
               ...state.messages.filter(
-                (m) => m.role !== 'typing' && !(m.role === 'hitl' && m.id.startsWith(idPrefix)),
+                (m) => m.role !== 'typing' && !(m.role === 'hitl' && m.conflictId === conflict_id),
               ),
               hitlMsg,
             ],
-            pendingConflictId: conflict_id,
+            pendingReview: { conflictId: conflict_id, reviewId: review_id },
           }
         }
 
@@ -242,7 +237,7 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             type: 'error',
             id: 'err-block-' + Date.now(),
             message: action.type === 'LIBRARY_REFRESH_FAILED'
-              ? 'Your review was sent. Refresh the library to update the source status.'
+              ? 'Your review was sent. Open Sources and select Retry to refresh the library.'
               : action.message || 'Something went wrong. Try again.',
           }
           const errMsg: AgentMessage = {

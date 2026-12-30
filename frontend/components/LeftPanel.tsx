@@ -25,7 +25,7 @@ export default function LeftPanel() {
   const activeConflicts = useActiveConflicts()
   const requestConfirm = useConfirm()
   const selectedDoc = documents.find((d) => d.id === selectedDocId)
-  const { upload: onUpload } = useDocumentUpload()
+  const { upload: onUpload, retryConfirmation } = useDocumentUpload()
   const [scanning, setScanning] = useState(false)
   const [actionError, setActionError] = useState('')
   const scan = useRef<AbortController | null>(null)
@@ -146,6 +146,18 @@ export default function LeftPanel() {
             </div>
           )}
           {actionError && <div className="msg-error" role="alert">{actionError}</div>}
+          {documents.filter((doc) => doc.confirmationPending).map((doc) => (
+            <div key={doc.id} className="msg-error" role="status">
+              Upload confirmation incomplete for {doc.title}.{' '}
+              <button
+                className="ghost-btn"
+                disabled={doc.status === 'uploading'}
+                onClick={() => void retryConfirmation(doc.id)}
+              >
+                Retry confirmation
+              </button>
+            </div>
+          ))}
           <div className="material-list-wrap">
             <div className="list-section-head">
               <span>library</span>
