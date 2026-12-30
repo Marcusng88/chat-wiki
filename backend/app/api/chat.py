@@ -19,6 +19,7 @@ _active_threads: set[str] = set()
 
 class _ReviewDecision(BaseModel):
     action: Literal["approve", "modify", "reject"]
+    conflict_id: UUID
     preferred_document_id: UUID | None = None
     notes: str | None = None
 
@@ -42,6 +43,7 @@ async def chat_endpoint(
     # Only the hosted review decision may flow into the LangGraph adapter.
     props = input_data.forwarded_props or {}
     forwarded_props = {}
+    decision = None
     if not isinstance(props, dict):
         raise HTTPException(422, "Invalid chat properties")
     if "command" in props:
@@ -80,11 +82,27 @@ async def chat_endpoint(
             return
         _active_threads.add(thread_id)
         try:
-            if forwarded_props:
+            if decision is not None:
                 checkpoint_config = {"configurable": {"thread_id": thread_id, "user_id": user_id}}
                 snapshot = await request_agent.graph.aget_state(checkpoint_config)
-                if not any(task.interrupts for task in snapshot.tasks):
-                    yield encoder.encode(RunErrorEvent(message="No review is pending on this thread"))
+                pending = [interrupt.value for task in snapshot.tasks for interrupt in task.interrupts]
+                if not pending:
+                    yield encoder.encode(RunErrorEvent(
+                        message="No review is pending on this thread",
+                        code="review_not_pending",
+                    ))
+                    return
+                # The adapter resumes with one scalar decision, so it must
+                # have exactly one pending card with the same conflict ID.
+                if (
+                    len(pending) != 1
+                    or not isinstance(pending[0], dict)
+                    or pending[0].get("conflict_id") != str(decision.conflict_id)
+                ):
+                    yield encoder.encode(RunErrorEvent(
+                        message="This review decision no longer matches the pending conflict",
+                        code="review_conflict_mismatch",
+                    ))
                     return
             async for event in request_agent.run(input_data):
                 # Adapter diagnostics contain graph state and provider metadata.
