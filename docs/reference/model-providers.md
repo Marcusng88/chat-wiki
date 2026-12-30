@@ -5,17 +5,17 @@ Set these variables on the FastAPI backend. The hosted UI uses the selected chat
 | Chat provider | Example `LLM_MODEL` | Backend credential |
 | --- | --- | --- |
 | OpenAI | `openai:gpt-5.4-mini-2026-03-17` (default) | `OPENAI_API_KEY` |
-| Gemini Developer API | `gemini:gemini-2.5-flash` | `GOOGLE_API_KEY` |
+| Gemini Developer API | `gemini:gemini-3.8-flash` | `GOOGLE_API_KEY` |
 | DeepSeek | `deepseek:deepseek-flash` | `DEEPSEEK_API_KEY` |
 
-Use a model that supports tool calls. Image uploads and image-heavy PDF pages also require image input on the selected model. DeepSeek uses Chat Completions with thinking disabled for its tool loops. Use `deepseek-flash` for image handling. [DeepSeek thinking modes](https://api-docs.deepseek.com/guides/thinking_mode/) · [DeepSeek image input](https://api-docs.deepseek.com/guides/vision/)
+Use a model that supports tool calls. See the [Gemini function-calling guide](https://ai.google.dev/gemini-api/docs/get-started) for current Gemini model IDs. Image uploads and image-heavy PDF pages also require image input on the selected model. DeepSeek uses Chat Completions with thinking disabled for its tool loops. Use `deepseek-flash` for image handling. [DeepSeek thinking modes](https://api-docs.deepseek.com/guides/thinking_mode/) · [DeepSeek image input](https://api-docs.deepseek.com/guides/vision/)
 
 ## Fallback
 
 Leave `LLM_FALLBACK_MODELS` empty for a single provider. To opt in, set an ordered, comma-separated list of distinct `provider:model` entries. Each entry needs its own provider's credential.
 
 ```dotenv
-LLM_MODEL=gemini:gemini-2.5-flash
+LLM_MODEL=gemini:gemini-3.8-flash
 LLM_FALLBACK_MODELS=deepseek:deepseek-flash,openai:gpt-5.4-mini-2026-03-17
 ```
 
