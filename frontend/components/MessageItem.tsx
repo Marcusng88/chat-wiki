@@ -14,7 +14,7 @@ interface Props {
 }
 
 function MessageItem({ msg, onOpenDoc, onResolveHitl, onQuery }: Props) {
-  const isStreaming = useChatStore((s) => s.isStreaming)
+  const isStreaming = useChatStore((s) => s.isStreaming && s.currentTurnId === msg.id)
 
   const handleAction = useCallback((event: unknown) => {
     const e = event as { type: string; humanFriendlyMessage?: string }
