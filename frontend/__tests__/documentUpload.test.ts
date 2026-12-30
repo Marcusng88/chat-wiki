@@ -3,7 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useDocumentStore } from '@/store/useDocumentStore'
 import { useDocumentUpload } from '@/lib/hooks/useDocumentUpload'
 import { presignDocument, uploadToStorage, confirmDocument, listDocuments } from '@/lib/api'
-import { refreshDocuments, useDocuments } from '@/lib/hooks/useDocuments'
+import { refreshDocuments, rowToDocument, useDocuments } from '@/lib/hooks/useDocuments'
 
 vi.mock('@/lib/api', () => ({
   presignDocument: vi.fn(),
@@ -147,4 +147,20 @@ it('exposes a failed review refresh through the library retry state', async () =
   expect(result.current.error).toBe(true)
   await act(async () => result.current.retry())
   expect(result.current.error).toBe(false)
+})
+
+it('reconciles an already accepted confirmation when another upload is still pending', async () => {
+  const pending = { ...rowToDocument(serverRow), status: 'failed' as const, confirmationPending: true, failReason: 'response lost' }
+  useDocumentStore.setState({ documents: [pending, { ...pending, id: 'other' }] })
+  vi.mocked(confirmDocument).mockRejectedValueOnce(new Error('already accepted'))
+  vi.mocked(listDocuments).mockResolvedValueOnce([{ ...serverRow, status: 'ready' }, { ...serverRow, id: 'other' }])
+  const { result } = renderHook(useDocumentUpload)
+
+  await act(() => result.current.retryConfirmation(serverRow.id))
+
+  expect(useDocumentStore.getState().documents).toMatchObject([
+    { id: serverRow.id, status: 'ready' },
+    { id: 'other', confirmationPending: true },
+  ])
+  expect(uploadToStorage).not.toHaveBeenCalled()
 })
