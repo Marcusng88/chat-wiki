@@ -70,7 +70,7 @@ async def resolve_conflict(
         "documents": documents,
     })
 
-    action = decision.get("action", "reject")
+    action = decision["action"]
     preferred_doc_id = decision.get("preferred_document_id")
     notes = decision.get("notes")
 
@@ -96,7 +96,8 @@ async def resolve_conflict(
             f"it directly in chat and do NOT re-surface the card."
         )
 
-    await resolve_conflict_db(conflict_id, action, preferred_doc_id, notes, user_id)
+    if not await resolve_conflict_db(conflict_id, action, preferred_doc_id, notes, user_id):
+        return f"Conflict {conflict_id} could not be updated. It may already be closed or the selected document is outside this conflict."
 
     outcome = f"Conflict {conflict_id} {action}d."
     if preferred_doc_id:

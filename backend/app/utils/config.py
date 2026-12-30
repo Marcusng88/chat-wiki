@@ -7,7 +7,8 @@ class Settings(BaseSettings):
     supabase_url: str
     supabase_service_role_key: str
     database_url: str
-    supabase_jwt_secret: str
+    supabase_jwt_secret: str = ""
+    cors_allowed_origins: str = "https://chatwiki.vercel.app,http://localhost:3000"
 
     openai_api_key: str = ""
     google_api_key: str = ""

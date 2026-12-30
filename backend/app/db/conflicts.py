@@ -1,9 +1,8 @@
+from uuid import UUID
+
 from psycopg.rows import dict_row
 
 from app.db.db import get_conn
-
-# Statuses that mean a conflict is still live (not yet handled by the user).
-ACTIVE_CONFLICT_STATUSES = ("resolved", "dismissed")
 
 
 async def fetch_unscanned_docs(user_id: str) -> list[dict]:
@@ -31,9 +30,8 @@ async def fetch_conflict_candidates(
     """Top-K *other* ready docs nearest to this doc by chunk-to-chunk cosine similarity.
 
     Recall-first narrowing only — the agent still judges whether a real conflict
-    exists. O(K) per doc via the HNSW index; never O(N^2). Candidate net covers all
-    ready docs regardless of scanned_at, so two new mutually-conflicting docs find
-    each other.
+    exists. Candidate net covers all ready docs regardless of scanned_at,
+    so two new mutually-conflicting docs find each other.
     """
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
@@ -42,9 +40,11 @@ async def fetch_conflict_candidates(
                 SELECT d.id::text, d.title, d.summary, d.created_at::text,
                        1 - min(c2.embedding <=> c1.embedding) AS similarity
                 FROM chunks c1
+                JOIN documents source ON source.id = c1.document_id
                 JOIN chunks c2 ON c2.document_id <> c1.document_id
                 JOIN documents d ON d.id = c2.document_id
-                WHERE c1.document_id = %s AND d.user_id = %s AND d.status = 'ready'
+                WHERE source.id = %s AND source.user_id = %s AND source.status = 'ready'
+                  AND d.user_id = source.user_id AND d.status = 'ready'
                 GROUP BY d.id
                 HAVING 1 - min(c2.embedding <=> c1.embedding) >= %s
                 ORDER BY similarity DESC
@@ -86,20 +86,14 @@ async def fetch_doc_chunks(
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
-                "SELECT 1 FROM documents WHERE id = %s AND user_id = %s AND status = 'ready'",
-                (document_id, user_id),
-            )
-            if not await cur.fetchone():
-                return []
-            await cur.execute(
                 """
-                SELECT content, chunk_index
-                FROM chunks
-                WHERE document_id = %s
-                ORDER BY embedding <=> %s::vector
+                SELECT c.content, c.chunk_index
+                FROM chunks c JOIN documents d ON c.document_id = d.id
+                WHERE d.id = %s AND d.user_id = %s AND d.status = 'ready'
+                ORDER BY c.embedding <=> %s::vector
                 LIMIT %s
                 """,
-                (document_id, vector, limit),
+                (document_id, user_id, vector, limit),
             )
             return [dict(r) for r in await cur.fetchall()]
 
@@ -116,19 +110,27 @@ async def insert_conflict(
     (agent may re-propose a pair from both directions). Returns
     {"created": bool, "conflict_id": str|None, "reason": str}.
     """
-    ids = sorted(set(document_ids))
+    try:
+        ids = sorted({str(UUID(doc_id)) for doc_id in document_ids})
+    except ValueError:
+        return {"created": False, "conflict_id": None, "reason": "invalid document ID"}
     if len(ids) < 2:
         return {"created": False, "conflict_id": None, "reason": "needs >= 2 distinct docs"}
 
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
-            # ownership check — every doc must belong to the user
+            # Lock in the same order for competing scans. The following lookup
+            # then sees conflicts another scan committed for these documents.
             await cur.execute(
-                "SELECT count(*) AS n FROM documents WHERE id = ANY(%s::uuid[]) AND user_id = %s",
+                """
+                SELECT id FROM documents
+                WHERE id = ANY(%s::uuid[]) AND user_id = %s AND status = 'ready'
+                ORDER BY id FOR UPDATE
+                """,
                 (ids, user_id),
             )
-            if (await cur.fetchone())["n"] != len(ids):
-                return {"created": False, "conflict_id": None, "reason": "doc not owned by user"}
+            if len(await cur.fetchall()) != len(ids):
+                return {"created": False, "conflict_id": None, "reason": "doc not ready or not owned by user"}
 
             # dedup — any active conflict whose member set == ids exactly?
             await cur.execute(
@@ -190,7 +192,12 @@ async def fetch_document_conflicts(document_id: str, user_id: str) -> list[dict]
                 FROM conflicts c
                 JOIN conflict_documents cd ON cd.conflict_id = c.id
                 JOIN documents d ON d.id = cd.document_id
-                WHERE cd.document_id = %s
+                WHERE EXISTS (
+                    SELECT 1 FROM conflict_documents member
+                    JOIN documents target ON target.id = member.document_id
+                    WHERE member.conflict_id = c.id AND target.id = %s AND target.user_id = c.user_id
+                  )
+                  AND d.user_id = c.user_id
                   AND c.user_id = %s
                   AND c.status NOT IN ('resolved', 'dismissed')
                 GROUP BY c.id
@@ -220,7 +227,8 @@ async def fetch_conflict_with_docs(conflict_id: str, user_id: str) -> dict | Non
                 FROM conflicts c
                 JOIN conflict_documents cd ON cd.conflict_id = c.id
                 JOIN documents d ON d.id = cd.document_id
-                WHERE c.id = %s AND c.user_id = %s
+                WHERE c.id = %s AND c.user_id = %s AND d.user_id = c.user_id
+                  AND c.status NOT IN ('resolved', 'dismissed')
                 GROUP BY c.id
                 """,
                 (conflict_id, user_id),
@@ -234,23 +242,34 @@ async def resolve_conflict_db(
     preferred_doc_id: str | None,
     notes: str | None,
     user_id: str,
-) -> None:
+) -> bool:
     if action == "reject":
         new_status = "dismissed"
         preferred_doc_id = None
-    else:
+    elif action == "approve" and preferred_doc_id:
         new_status = "resolved"
+    else:
+        return False
 
     async with get_conn() as conn:
         async with conn.cursor() as cur:
             await cur.execute(
                 """
-                UPDATE conflicts
+                UPDATE conflicts c
                 SET status = %s,
                     preferred_document_id = %s,
                     resolution_notes = %s,
                     updated_at = now()
-                WHERE id = %s AND user_id = %s
+                WHERE c.id = %s AND c.user_id = %s
+                  AND c.status NOT IN ('resolved', 'dismissed')
+                  AND (
+                      %s = 'dismissed' OR EXISTS (
+                          SELECT 1 FROM conflict_documents cd
+                          JOIN documents d ON d.id = cd.document_id
+                          WHERE cd.conflict_id = c.id AND d.id = %s AND d.user_id = c.user_id
+                      )
+                  )
                 """,
-                (new_status, preferred_doc_id, notes, conflict_id, user_id),
+                (new_status, preferred_doc_id, notes, conflict_id, user_id, new_status, preferred_doc_id),
             )
+            return cur.rowcount == 1
