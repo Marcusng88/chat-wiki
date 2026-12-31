@@ -1,11 +1,13 @@
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from psycopg.rows import dict_row
 
+from app.agents.docs_ingestion.tools.scope import require_job_document
 from app.db.db import get_conn
 
 
 @tool(parse_docstring=True)
-async def save_index(document_id: str, summary: str, topics: list[str]) -> str:
+async def save_index(document_id: str, summary: str, topics: list[str], config: RunnableConfig) -> str:
     """Persist the index metadata for a document after the wiki page is saved.
 
     Use this AFTER save_wiki and BEFORE the final update_status calls. Call
@@ -28,16 +30,17 @@ async def save_index(document_id: str, summary: str, topics: list[str]) -> str:
     Raises:
         RuntimeError: If document_id not found or update fails.
     """
+    user_id = require_job_document(document_id, config)
     async with get_conn() as conn:
         async with conn.cursor(row_factory=dict_row) as cur:
             await cur.execute(
                 """
                 UPDATE documents
                 SET summary = %s, topics = %s, updated_at = now()
-                WHERE id = %s
+                WHERE id = %s AND user_id = %s
                 RETURNING id
                 """,
-                (summary, topics, document_id),
+                (summary, topics, document_id, user_id),
             )
             row = await cur.fetchone()
 
