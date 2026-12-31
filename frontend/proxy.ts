@@ -1,9 +1,18 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+import { LOCAL_DEMO, LOCAL_DEMO_API, LOCAL_DEMO_HOST } from './lib/localDemo'
+
 const PUBLIC_PATHS = ['/sign-in', '/sign-up', '/reset-password']
 
 export async function proxy(request: NextRequest) {
+  if (LOCAL_DEMO) {
+    if (request.headers.get('host') !== LOCAL_DEMO_HOST) return new NextResponse(null, { status: 404 })
+    const path = request.nextUrl.pathname
+    if (path === '/' || path.startsWith(LOCAL_DEMO_API + '/')) return NextResponse.next({ request })
+    return new NextResponse(null, { status: 404 })
+  }
+
   // The callback exchanges the code and writes its own session cookies.
   if (request.nextUrl.pathname === '/auth/callback') return NextResponse.next({ request })
 

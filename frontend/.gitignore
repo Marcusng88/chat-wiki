@@ -17,6 +17,10 @@
 /.next/
 /out/
 
+# Local demo database and build cache
+/.local-demo/
+/.next-demo/
+
 # production
 /build
 

@@ -6,6 +6,7 @@ import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
 import { useDocuments, refreshDocuments } from '@/lib/hooks/useDocuments'
 import { useDocumentUpload } from '@/lib/hooks/useDocumentUpload'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import { deleteDocument, resolveConflicts } from '@/lib/api'
 import MaterialRow from './MaterialRow'
 import UploadZone from './UploadZone'
@@ -180,7 +181,7 @@ export default function LeftPanel() {
               ))}
             </div>
           </div>
-          <div className="resolver-bar">
+          {!LOCAL_DEMO && <div className="resolver-bar">
             <button
               className="resolver-btn"
               onClick={onResolverClick}
@@ -207,7 +208,7 @@ export default function LeftPanel() {
                 </span>
               )}
             </button>
-          </div>
+          </div>}
         </>
       )}
 

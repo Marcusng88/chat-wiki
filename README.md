@@ -1,27 +1,27 @@
 # Chat-Wiki
 
-Chat-Wiki turns a private document library into a searchable wiki. Ask questions about uploaded material, inspect the original passages and resolve competing claims from the chat.
+Ask questions about your documents, see cited passages, and open the original source in the same workspace.
 
-## Run the hosted app
+![Chat-Wiki showing the source library and an answer with citations](docs/screenshots/local-cited-answer.webp)
 
-1. Set up Supabase Auth, Postgres with pgvector and a private Storage bucket. The frontend and API must use the same project. Use a separate database for development.
-2. In `backend/`, copy `.env.example` to `.env`. Supply the server-only database and storage credentials, signing configuration and model credentials. Use Python 3.13 and run `uv sync --frozen`, then `uv run fastapi dev main.py`.
-3. In `frontend/`, set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_BACKEND_URL=http://localhost:8000` in `.env.local`. Use Node 22 or 24 and pnpm 10. Run `pnpm install --frozen-lockfile` and `pnpm dev`.
-4. Open [the local workspace](http://localhost:3000), sign in and upload a document. Wait for ingestion before asking a question. AI generation and embedding requests can incur provider charges.
+## Run the local demo
 
-## How the pieces fit
+You’ll need **Node.js 24** and **pnpm 10**. From the cloned repository:
 
-| Directory | Responsibility |
-|---|---|
-| [frontend/app](frontend/app) | Next.js routes and Supabase sign-in |
-| [frontend/components](frontend/components) | Source library, document views, chat and inline review |
-| [frontend/lib](frontend/lib) | Uploads, API requests and streaming events |
-| [backend/app/api](backend/app/api) | FastAPI endpoints for documents, chat and review |
-| [backend/app/agents](backend/app/agents) | Extraction, indexing, retrieval and conflict detection |
-| [backend/app/db](backend/app/db) | Postgres queries and private file storage |
+```sh
+cd frontend
+pnpm install --frozen-lockfile
+pnpm demo
+```
 
-## Verification
+Open [Chat-Wiki](http://127.0.0.1:7337) and ask **“When does the Aurora garden open to visitors?”** Click a citation to open the source, or upload your own TXT or Markdown file up to 256 KiB.
 
-Use `pnpm test`, `pnpm exec tsc --noEmit`, `pnpm lint` and `pnpm build` from the frontend. Run `uv run pytest` from the backend. Test with synthetic documents and isolated accounts before making a deployment public.
+The local demo searches SQLite and returns excerpts without a model key. Sources persist in `frontend/.local-demo/library.sqlite`.
 
-See [architecture](ARCHITECTURE.md) for the agent workflows and [LICENSE](LICENSE) for the project license.
+![Chat-Wiki source view with the cited note open beside the answer](docs/screenshots/local-source-view.webp)
+
+## Use an OpenAI key
+
+For model-generated answers, copy [`backend/.env.example`](backend/.env.example) to **`backend/.env`** and paste your key into `OPENAI_API_KEY`. The AI-backed app also needs Supabase Auth, PostgreSQL with pgvector, and Storage. Follow the [setup guide](docs/hosted-release.md) for the remaining settings. Keep the key in `backend/.env`.
+
+[Architecture](ARCHITECTURE.md) · [MIT License](LICENSE)

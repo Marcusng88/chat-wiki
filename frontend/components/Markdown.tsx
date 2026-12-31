@@ -5,6 +5,7 @@ import remarkMath from 'remark-math'
 import rehypeKatex from 'rehype-katex'
 import rehypeHighlight from 'rehype-highlight'
 import type { Components } from 'react-markdown'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import type { MessageSource } from '@/lib/types'
 
 interface Props {
@@ -60,6 +61,7 @@ export default function Markdown({ md, onCite, sources }: Props) {
   return (
     <div className="md">
       <ReactMarkdown
+        disallowedElements={LOCAL_DEMO ? ['img'] : undefined}
         remarkPlugins={[remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex, rehypeHighlight]}
         components={components}
