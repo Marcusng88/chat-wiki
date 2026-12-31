@@ -22,6 +22,7 @@ Feature and phase implementation plans.
 
 ## reference/
 Factual references — schema and external specs.
+- [Model providers](reference/model-providers.md)
 - [db.md](reference/db.md) — database schema
 - [ag-ui-docs.txt](reference/ag-ui-docs.txt) — AG-UI protocol notes
 - [A2UI/](reference/A2UI/) — vendored A2UI specification + renderers
