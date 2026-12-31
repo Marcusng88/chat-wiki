@@ -74,6 +74,11 @@ export function useDocumentUpload() {
           failReason: 'The upload failed. Remove this entry and try uploading the file again.',
         })
         if (id !== tempId) {
+          if (LOCAL_DEMO) {
+            // PUT may have committed the source even if its response was lost.
+            await refreshDocuments().catch(() => {})
+            continue
+          }
           try {
             await deleteDocument(id)
             replaceUploadId(id, tempId)
