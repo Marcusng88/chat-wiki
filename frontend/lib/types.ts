@@ -59,9 +59,9 @@ export interface Document {
   wikiPage?: string
   summary?: string
   topics?: string[]
-  raw?: string
   progress?: number
   failReason?: string
+  confirmationPending?: boolean
 }
 
 export interface MessageSource {
@@ -125,6 +125,8 @@ export interface HITLMessage {
   role: 'hitl'
   id: string
   ts: string
+  conflictId: string
+  reviewId: string
   conflictType: string
   title: string
   explanation: string

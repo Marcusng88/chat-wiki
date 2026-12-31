@@ -6,6 +6,7 @@ import type { Document } from '@/lib/types'
 
 interface DocumentState {
   documents: Document[]
+  refreshError: boolean
   selectedDocId: string | null
   leftPanelView: 'list' | 'detail'
 }
@@ -20,6 +21,7 @@ interface DocumentActions {
 
 const initialState: DocumentState = {
   documents: [],
+  refreshError: false,
   selectedDocId: null,
   leftPanelView: 'list',
 }

@@ -1,0 +1,10 @@
+*
+!app/
+!app/**
+!main.py
+!README.md
+!uv.lock
+!pyproject.toml
+**/.env*
+**/__pycache__/
+**/*.pyc

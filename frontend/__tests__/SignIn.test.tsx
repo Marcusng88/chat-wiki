@@ -47,7 +47,7 @@ describe('SignIn — rendering', () => {
 
   it('renders brand name', () => {
     render(<SignInPage />)
-    expect(screen.getByText(/chat/i)).toBeInTheDocument()
+    expect(screen.getByText(/^chatwiki$/i)).toBeInTheDocument()
   })
 
   it('no error message visible by default', () => {
