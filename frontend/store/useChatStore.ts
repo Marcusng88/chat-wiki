@@ -1,7 +1,6 @@
 'use client'
 
 import { create } from 'zustand'
-import { newThread } from '@/lib/session'
 import type { AgentMessage, ErrorBlock, HITLMessage, Message, OpenUIBlock, ToolCallStep } from '@/lib/types'
 import type { ChatAction } from '@/lib/contract/events'
 
@@ -21,16 +20,16 @@ interface ChatState {
   streamingArgs: Record<string, string>
   currentTurnId: string | null
   isStreaming: boolean
-  pendingHITL: boolean
+  pendingReview: Pick<HITLMessage, 'conflictId' | 'reviewId'> | null
   threadId: string | null
+  activeRunId: string | null
 }
 
 interface ChatActions {
   dispatch: (action: ChatAction) => void
-  clearMessages: () => Promise<void>
+  clearMessages: () => void
   setThreadId: (id: string | null) => void
   setIsStreaming: (value: boolean) => void
-  setPendingHITL: (value: boolean) => void
 }
 
 const initialState: ChatState = {
@@ -39,8 +38,9 @@ const initialState: ChatState = {
   streamingArgs: {},
   currentTurnId: null,
   isStreaming: false,
-  pendingHITL: false,
+  pendingReview: null,
   threadId: null,
+  activeRunId: null,
 }
 
 function ensureTurn(state: ChatState): { turnId: string; messages: Message[] } {
@@ -190,22 +190,18 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           return {
             messages: [...state.messages.filter((m) => m.role !== 'typing'), { role: 'typing', id: 'typing' }],
             isStreaming: true,
-            pendingHITL: false,
           }
         }
 
         case 'INTERRUPTED': {
-          const { conflict_id, conflict_type, detail, documents, recommendation, recommended_document_id } = action.hitl
-          // Stable per-conflict prefix for dedup; nonce suffix makes the React key
-          // change on every surfacing so the card REMOUNTS fresh. Without the
-          // nonce, re-surfacing the same conflict reuses the old component
-          // instance and its stale resolvedAs state (shows the prior
-          // confirmation instead of a live card).
-          const idPrefix = 'hitl-' + conflict_id
+          const { conflict_id, review_id, conflict_type, detail, documents, recommendation, recommended_document_id } = action.hitl
+          // The per-card ID remounts the controls when the same conflict returns.
           const hitlMsg: HITLMessage = {
             role: 'hitl',
-            id: idPrefix + '-' + Date.now(),
+            id: 'hitl-' + review_id,
             ts: nowTs(),
+            conflictId: conflict_id,
+            reviewId: review_id,
             conflictType: conflict_type,
             title: CONFLICT_LABELS[conflict_type] ?? conflict_type,
             explanation: detail,
@@ -214,15 +210,14 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             recommendedId: recommended_document_id ?? undefined,
           }
           return {
-            // Drop any prior card for the same conflict (match by prefix, ignoring
-            // the nonce) so re-surfacing replaces rather than stacks duplicates.
+            // Re-surfacing the same conflict replaces its previous card.
             messages: [
               ...state.messages.filter(
-                (m) => m.role !== 'typing' && !(m.role === 'hitl' && m.id.startsWith(idPrefix)),
+                (m) => m.role !== 'typing' && !(m.role === 'hitl' && m.conflictId === conflict_id),
               ),
               hitlMsg,
             ],
-            pendingHITL: true,
+            pendingReview: { conflictId: conflict_id, reviewId: review_id },
           }
         }
 
@@ -236,11 +231,14 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
           }
         }
 
+        case 'LIBRARY_REFRESH_FAILED':
         case 'RUN_ERROR': {
           const errBlock: ErrorBlock = {
             type: 'error',
             id: 'err-block-' + Date.now(),
-            message: action.message || 'Something went wrong. Try again.',
+            message: action.type === 'LIBRARY_REFRESH_FAILED'
+              ? 'Your review was sent. Open Sources and select Retry to refresh the library.'
+              : action.message || 'Something went wrong. Try again.',
           }
           const errMsg: AgentMessage = {
             role: 'agent',
@@ -248,6 +246,9 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
             ts: nowTs(),
             blocks: [errBlock],
             sources: [],
+          }
+          if (action.type === 'LIBRARY_REFRESH_FAILED') {
+            return { messages: [...state.messages, errMsg] }
           }
           return {
             messages: [...state.messages.filter((m) => m.role !== 'typing'), errMsg],
@@ -263,12 +264,8 @@ export const useChatStore = create<ChatState & ChatActions>()((set) => ({
       }
     }),
 
-  clearMessages: async () => {
-    const threadId = await newThread()
-    set({ ...initialState, threadId })
-  },
+  clearMessages: () => set(initialState),
 
   setThreadId: (id) => set({ threadId: id }),
   setIsStreaming: (value) => set({ isStreaming: value }),
-  setPendingHITL: (value) => set({ pendingHITL: value }),
 }))

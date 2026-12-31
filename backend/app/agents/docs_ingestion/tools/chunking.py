@@ -1,8 +1,9 @@
 import logging
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from langchain_text_splitters import RecursiveCharacterTextSplitter
-from psycopg.rows import dict_row
 
+from app.agents.docs_ingestion.tools.scope import require_job_document
 from app.db.db import get_conn
 from app.utils.model_provider import get_embeddings
 
@@ -13,7 +14,7 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 
 
 @tool(parse_docstring=True)
-async def chunk_and_embed(document_id: str, text: str) -> int:
+async def chunk_and_embed(document_id: str, text: str, config: RunnableConfig) -> int:
     """Split extracted text into chunks, embed each chunk, and persist to the database.
 
     Use this AFTER extract_text and BEFORE read_chunks_batch. Call exactly once
@@ -32,11 +33,12 @@ async def chunk_and_embed(document_id: str, text: str) -> int:
 
     Returns:
         Number of chunks stored. A return value of 0 means the text produced no
-        splittable content — treat as a failure and call update_status("failed_embed").
+        splittable content — treat as a failure and call update_status("failed_embedding").
 
     Raises:
         RuntimeError: On database write failure.
     """
+    user_id = require_job_document(document_id, config)
     logger.info("[chunk_and_embed] doc=%s text_len=%d", document_id, len(text))
 
     chunks = _splitter.split_text(text)
@@ -47,31 +49,29 @@ async def chunk_and_embed(document_id: str, text: str) -> int:
 
     embeddings_model = get_embeddings()
     logger.info("[chunk_and_embed] doc=%s embedding %d chunks via %s", document_id, len(chunks), EMBEDDING_MODEL)
-    try:
-        vectors = await embeddings_model.aembed_documents(chunks)
-    except Exception:
-        logger.exception("[chunk_and_embed] doc=%s embedding API call failed", document_id)
-        raise
-    logger.info("[chunk_and_embed] doc=%s got %d vectors", document_id, len(vectors))
+    vectors = await embeddings_model.aembed_documents(chunks)
+    if len(vectors) != len(chunks):
+        raise RuntimeError("Embedding service returned the wrong number of vectors")
 
-    try:
-        async with get_conn() as conn:
-            async with conn.cursor(row_factory=dict_row) as cur:
-                await cur.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
-                logger.info("[chunk_and_embed] doc=%s old chunks deleted", document_id)
-
-                for idx, (chunk_text, vector) in enumerate(zip(chunks, vectors)):
-                    await cur.execute(
-                        """
-                        INSERT INTO chunks (document_id, chunk_index, content, embedding, embedding_model)
-                        VALUES (%s, %s, %s, %s::vector, %s)
-                        """,
-                        (document_id, idx, chunk_text, str(vector), EMBEDDING_MODEL),
-                    )
-                logger.info("[chunk_and_embed] doc=%s inserted %d rows", document_id, len(chunks))
-    except Exception:
-        logger.exception("[chunk_and_embed] doc=%s DB write failed", document_id)
-        raise
+    async with get_conn() as conn:
+        async with conn.cursor() as cur:
+            await cur.execute(
+                "SELECT id FROM documents WHERE id = %s AND user_id = %s FOR UPDATE",
+                (document_id, user_id),
+            )
+            if await cur.fetchone() is None:
+                raise RuntimeError("Document no longer exists")
+            await cur.execute("DELETE FROM chunks WHERE document_id = %s", (document_id,))
+            await cur.executemany(
+                """
+                INSERT INTO chunks (document_id, chunk_index, content, embedding, embedding_model)
+                VALUES (%s, %s, %s, %s::vector, %s)
+                """,
+                [
+                    (document_id, idx, chunk_text, str(vector), EMBEDDING_MODEL)
+                    for idx, (chunk_text, vector) in enumerate(zip(chunks, vectors))
+                ],
+            )
 
     logger.info("[chunk_and_embed] doc=%s complete, stored %d chunks", document_id, len(chunks))
     return len(chunks)

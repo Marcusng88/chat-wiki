@@ -1,19 +1,22 @@
 import { createClient } from './supabase'
 
-const BACKEND = process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000'
+export const BACKEND = (process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+
+export async function requireSession() {
+  const { data: { session }, error } = await createClient().auth.getSession()
+  if (error) throw error
+  if (!session?.access_token) throw new Error('Not authenticated')
+  return session
+}
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const supabase = createClient()
-  const { data: { session } } = await supabase.auth.getSession()
-  if (!session?.access_token) throw new Error('Not authenticated')
-  const res = await fetch(`${BACKEND}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${session.access_token}`,
-      ...init?.headers,
-    },
-  })
+  const session = await requireSession()
+  const headers = new Headers(init?.headers)
+  headers.set('Authorization', 'Bearer ' + session.access_token)
+  if (init?.body) headers.set('Content-Type', 'application/json')
+  const timeout = AbortSignal.timeout(20_000)
+  const signal = init?.signal ? AbortSignal.any([timeout, init.signal]) : timeout
+  const res = await fetch(BACKEND + path, { ...init, headers, signal })
   if (!res.ok) throw new Error(`${path} failed: ${res.status}`)
   if (res.status === 204) return undefined as T
   return res.json()
@@ -37,8 +40,8 @@ export interface PresignResponse {
   presigned_url: string
 }
 
-export function listDocuments(): Promise<DocumentResponse[]> {
-  return apiFetch('/documents')
+export function listDocuments(signal?: AbortSignal): Promise<DocumentResponse[]> {
+  return apiFetch('/documents', { signal })
 }
 
 export function presignDocument(filename: string, file_type: string, title: string): Promise<PresignResponse> {
@@ -76,15 +79,18 @@ export function uploadToStorage(
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', presignedUrl)
+    xhr.timeout = 120_000
     xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream')
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(Math.round((e.loaded / e.total) * 100))
+      if (e.lengthComputable && e.total > 0) onProgress(Math.round((e.loaded / e.total) * 100))
     }
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) resolve()
       else reject(new Error(`upload failed: ${xhr.status}`))
     }
     xhr.onerror = () => reject(new Error('upload network error'))
+    xhr.ontimeout = () => reject(new Error('upload timed out'))
+    xhr.onabort = () => reject(new Error('upload cancelled'))
     xhr.send(file)
   })
 }

@@ -2,9 +2,43 @@
 
 import { useCallback } from 'react'
 import { useDocumentStore } from '@/store/useDocumentStore'
-import { presignDocument, uploadToStorage, confirmDocument } from '@/lib/api'
+import { presignDocument, uploadToStorage, confirmDocument, deleteDocument } from '@/lib/api'
 import { fileTypeFromExtension, fileTypeToApi } from '@/lib/types'
+import { refreshDocuments } from './useDocuments'
 import type { Document } from '@/lib/types'
+
+function updateUpload(id: string, fields: Partial<Document>) {
+  useDocumentStore.getState().setDocuments((docs) =>
+    docs.map((doc) => doc.id === id ? { ...doc, ...fields } : doc),
+  )
+}
+
+function replaceUploadId(id: string, nextId: string) {
+  useDocumentStore.setState((state) => ({
+    // The server may return the durable row in a list request before presign responds.
+    documents: state.documents
+      .filter((doc) => doc.id !== nextId)
+      .map((doc) => doc.id === id ? { ...doc, id: nextId } : doc),
+    selectedDocId: state.selectedDocId === id ? nextId : state.selectedDocId,
+  }))
+}
+
+async function finishUpload(id: string) {
+  try {
+    await confirmDocument(id)
+    updateUpload(id, { status: 'uploaded', progress: undefined, confirmationPending: undefined, failReason: undefined })
+    return true
+  } catch {
+    // Ingestion may already be queued when the confirmation response is lost.
+    updateUpload(id, {
+      status: 'failed',
+      progress: undefined,
+      confirmationPending: true,
+      failReason: 'Could not confirm the upload. Retry confirmation to check or start ingestion.',
+    })
+    return false
+  }
+}
 
 export function useDocumentUpload() {
   const setDocuments = useDocumentStore((s) => s.setDocuments)
@@ -12,49 +46,54 @@ export function useDocumentUpload() {
   const upload = useCallback(async (files: File[]) => {
     for (const file of files) {
       const fileType = fileTypeFromExtension(file.name)
-      const tempId = `tmp-${Date.now()}-${Math.random()}`
+      const tempId = `tmp-${crypto.randomUUID()}`
+      let id = tempId
       const optimistic: Document = {
-        id: tempId,
-        title: file.name,
-        fileType,
-        status: 'uploading',
-        progress: 0,
-        hasConflict: false,
-        scanned: false,
-        pages: 1,
-        addedAt: 'just now',
+        id, title: file.name, fileType, status: 'uploading', progress: 0,
+        hasConflict: false, scanned: false, pages: 1, addedAt: 'just now',
         size: file.size ? `${(file.size / 1024).toFixed(0)} KB` : '— KB',
       }
       setDocuments((prev) => [optimistic, ...prev])
 
       try {
-        const { document_id, presigned_url } = await presignDocument(
-          file.name,
-          fileTypeToApi(fileType),
-          file.name,
-        )
-        setDocuments((prev) => prev.map((d) => d.id === tempId ? { ...d, id: document_id } : d))
-
-        await uploadToStorage(presigned_url, file, (pct) => {
-          setDocuments((prev) => prev.map((d) => d.id === document_id ? { ...d, progress: pct } : d))
+        const { document_id, presigned_url } = await presignDocument(file.name, fileTypeToApi(fileType), file.name)
+        replaceUploadId(id, document_id)
+        id = document_id
+        await uploadToStorage(presigned_url, file, (progress) => updateUpload(id, { progress }))
+      } catch {
+        updateUpload(id, {
+          status: 'failed',
+          progress: undefined,
+          failReason: 'The upload failed. Remove this entry and try uploading the file again.',
         })
-
-        await confirmDocument(document_id)
-        setDocuments((prev) =>
-          prev.map((d) => d.id === document_id ? { ...d, status: 'uploaded', progress: undefined } : d)
-        )
-      } catch (e) {
-        console.error('upload failed', e)
-        setDocuments((prev) =>
-          prev.map((d) =>
-            (d.id === tempId || d.id === file.name)
-              ? { ...d, status: 'failed', failReason: String(e) }
-              : d
-          )
-        )
+        if (id !== tempId) {
+          try {
+            await deleteDocument(id)
+            replaceUploadId(id, tempId)
+          } catch {
+            updateUpload(id, { failReason: 'The upload failed. Delete the source before trying again.' })
+          }
+        }
+        continue
       }
+
+      await finishUpload(id)
     }
   }, [setDocuments])
 
-  return { upload }
+  const retryConfirmation = useCallback(async (id: string) => {
+    const doc = useDocumentStore.getState().documents.find((doc) => doc.id === id)
+    if (!doc?.confirmationPending || doc.status === 'uploading') return
+    updateUpload(id, { status: 'uploading', progress: 100 })
+    if (!await finishUpload(id)) {
+      // A retry can conflict with ingestion that already started after a lost response.
+      try {
+        await refreshDocuments()
+      } catch {
+        // The library shows its retry control when refreshDocuments fails.
+      }
+    }
+  }, [])
+
+  return { upload, retryConfirmation }
 }

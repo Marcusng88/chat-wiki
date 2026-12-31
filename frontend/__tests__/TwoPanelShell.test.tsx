@@ -4,12 +4,10 @@ import TwoPanelShell from '@/components/TwoPanelShell'
 import { useChatStore } from '@/store/useChatStore'
 import { useUIStore } from '@/store/useUIStore'
 
-const { push, signOut } = vi.hoisted(() => ({
-  push: vi.fn(),
+const { signOut } = vi.hoisted(() => ({
   signOut: vi.fn(async () => ({ error: null })),
 }))
 
-vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 vi.mock('@/lib/supabase', () => ({
   createClient: () => ({
     auth: {
@@ -20,7 +18,7 @@ vi.mock('@/lib/supabase', () => ({
 }))
 vi.mock('@/lib/hooks/useDocuments', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/hooks/useDocuments')>(),
-  useDocuments: vi.fn(),
+  useDocuments: vi.fn(() => ({ error: false, retry: vi.fn() })),
 }))
 
 beforeEach(() => {
@@ -39,6 +37,8 @@ async function renderShell() {
 
 describe('TwoPanelShell', () => {
   it('renders the hosted shell and signs out through the account menu', async () => {
+    const replace = vi.fn()
+    vi.stubGlobal('window', Object.create(window, { location: { value: { replace } } }))
     await renderShell()
     expect(screen.getByTestId('left-panel')).toBeInTheDocument()
     expect(screen.getByTestId('main-panel')).toBeInTheDocument()
@@ -51,7 +51,7 @@ describe('TwoPanelShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
 
     await waitFor(() => expect(signOut).toHaveBeenCalledTimes(1))
-    expect(push).toHaveBeenCalledWith('/sign-in')
+    expect(replace).toHaveBeenCalledWith('/sign-in')
   })
 
   it('opens and closes the mobile drawer from the header and overlay', async () => {

@@ -19,14 +19,16 @@ export default function DetailView({ doc, onBack }: Props) {
   const [tab, setTab] = useState<'wiki' | 'raw' | 'meta'>('wiki')
   const [rawText, setRawText] = useState<string | null>(null)
   const [rawLoading, setRawLoading] = useState(false)
+  const [rawFailed, setRawFailed] = useState(false)
 
   function openRaw() {
     setTab('raw')
     if (rawText !== null || rawLoading) return
     setRawLoading(true)
+    setRawFailed(false)
     getDocumentRaw(doc.id)
       .then((text) => setRawText(text))
-      .catch(() => setRawText(''))
+      .catch(() => setRawFailed(true))
       .finally(() => setRawLoading(false))
   }
 
@@ -70,6 +72,8 @@ export default function DetailView({ doc, onBack }: Props) {
             <div className="detail-raw">
               {rawLoading
                 ? 'Loading…'
+                : rawFailed
+                  ? <span role="alert">Could not load this source. <button className="ghost-btn" onClick={openRaw}>Retry</button></span>
                 : rawText
                   ? rawText
                   : '— no raw text available —'}

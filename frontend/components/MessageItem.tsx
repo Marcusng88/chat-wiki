@@ -9,7 +9,7 @@ import ToolCallStream from './ToolCallStream'
 interface Props {
   msg: Message
   onOpenDoc?: (docId: string) => void
-  onResolveHitl?: (choice: string, notes?: string) => void
+  onResolveHitl?: (conflictId: string, reviewId: string, choice: string, notes?: string) => Promise<boolean>
   onQuery?: (text: string) => void
 }
 
@@ -89,7 +89,7 @@ function MessageItem({ msg, onOpenDoc, onResolveHitl, onQuery }: Props) {
           }
           // error block
           return (
-            <div key={block.id} className="msg-error">
+            <div key={block.id} className="msg-error" role="alert">
               {block.message}
             </div>
           )

@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -17,7 +18,7 @@ class PresignResponse(BaseModel):
 
 
 class ConfirmRequest(BaseModel):
-    document_id: str
+    document_id: UUID
 
 
 class DocumentResponse(BaseModel):

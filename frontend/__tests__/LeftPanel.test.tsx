@@ -9,7 +9,7 @@ import { useUIStore } from '@/store/useUIStore'
 
 vi.mock('@/lib/hooks/useDocuments', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/hooks/useDocuments')>(),
-  useDocuments: vi.fn(),
+  useDocuments: vi.fn(() => ({ error: false, retry: vi.fn() })),
 }))
 vi.mock('@/lib/api', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/api')>(),

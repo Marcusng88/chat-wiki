@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from langchain_core.tools import tool
 from langchain_core.runnables import RunnableConfig
 from langgraph.types import interrupt
@@ -37,6 +39,7 @@ async def resolve_conflict(
     conflict = await fetch_conflict_with_docs(conflict_id, user_id)
     if not conflict:
         return f"Conflict {conflict_id} not found or already resolved."
+    conflict_id = conflict["id"]
 
     stance_by_id = {
         s.get("document_id"): s.get("stance", "")
@@ -63,6 +66,7 @@ async def resolve_conflict(
 
     decision = interrupt({
         "conflict_id": conflict_id,
+        "review_id": str(uuid4()),
         "conflict_type": conflict["conflict_type"],
         "detail": conflict.get("detail") or "",
         "recommendation": recommendation,
@@ -70,7 +74,7 @@ async def resolve_conflict(
         "documents": documents,
     })
 
-    action = decision.get("action", "reject")
+    action = decision["action"]
     preferred_doc_id = decision.get("preferred_document_id")
     notes = decision.get("notes")
 
@@ -96,7 +100,8 @@ async def resolve_conflict(
             f"it directly in chat and do NOT re-surface the card."
         )
 
-    await resolve_conflict_db(conflict_id, action, preferred_doc_id, notes, user_id)
+    if not await resolve_conflict_db(conflict_id, action, preferred_doc_id, notes, user_id):
+        return f"Conflict {conflict_id} could not be updated. It may already be closed or the selected document is outside this conflict."
 
     outcome = f"Conflict {conflict_id} {action}d."
     if preferred_doc_id:

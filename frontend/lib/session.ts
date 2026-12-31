@@ -5,10 +5,6 @@ export async function account() {
 }
 
 export async function signOut() {
-  await createClient().auth.signOut()
-}
-
-export async function newThread() {
-  const { data: { session } } = await createClient().auth.getSession()
-  return `${session?.user?.id ?? 'anon'}-${Date.now()}`
+  const { error } = await createClient().auth.signOut()
+  if (error) throw error
 }
