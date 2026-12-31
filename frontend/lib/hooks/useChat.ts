@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import { EventSchemas, EventType, type AGUIEvent, type RunAgentInput } from '@ag-ui/client'
 import { createChatAgent } from '@/lib/agentClient'
 import { requireSession } from '@/lib/api'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import { useChatStore } from '@/store/useChatStore'
 import { useDocumentStore } from '@/store/useDocumentStore'
 import { refreshDocuments } from '@/lib/hooks/useDocuments'
@@ -164,7 +165,7 @@ export function useChat() {
 
     const msgId = crypto.randomUUID()
     const history: RunAgentInput['messages'] = []
-    for (const message of messages) {
+    for (const message of LOCAL_DEMO ? [] : messages) {
       if (message.role === 'user') history.push({ id: message.id, role: 'user', content: message.content })
       if (message.role !== 'agent') continue
       const content = message.blocks

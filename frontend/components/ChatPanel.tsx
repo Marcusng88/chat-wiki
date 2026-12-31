@@ -5,6 +5,7 @@ import { useDocumentStore } from '@/store/useDocumentStore'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
 import { useChat } from '@/lib/hooks/useChat'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import { DOCUMENT_STATUS } from '@/lib/types'
 import MessageItem from './MessageItem'
 import ChatInput from './ChatInput'
@@ -103,7 +104,7 @@ export default function ChatPanel() {
                   ))}
                 </div>
                 <div className="ce-cap">
-                  cited <span className="dot" /> conflict-aware <span className="dot" /> {readyCount} in scope
+                  cited <span className="dot" /> {LOCAL_DEMO ? 'keyword search' : 'conflict-aware'} <span className="dot" /> {readyCount} in scope
                 </div>
               </>
             )}

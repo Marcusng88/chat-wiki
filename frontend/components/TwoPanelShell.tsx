@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUIStore } from '@/store/useUIStore'
 import { useConfirm } from '@/lib/hooks/useConfirm'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import { account, signOut } from '@/lib/session'
 import LeftPanel from './LeftPanel'
 import ChatPanel from './ChatPanel'
@@ -84,6 +85,7 @@ function AppHeader() {
   const requestConfirm = useConfirm()
 
   useEffect(() => {
+    if (LOCAL_DEMO) return
     let mounted = true
     account()
       .then((user) => { if (mounted) setUserEmail(user?.email ?? null) })
@@ -136,7 +138,9 @@ function AppHeader() {
             CHAT<em>·</em>WIKI
           </span>
         </div>
-        <div className="tagline">ask anything — answers come from the files you&apos;ve added.</div>
+        {LOCAL_DEMO
+          ? <div className="tagline">Local demo · SQLite passage search</div>
+          : <div className="tagline">ask anything — answers come from the files you&apos;ve added.</div>}
       </div>
 
       <div className="spacer" />
@@ -144,7 +148,7 @@ function AppHeader() {
       <div className="header-actions">
         <ThemeToggle />
 
-        <div className="account-wrap" ref={menuRef}>
+        {!LOCAL_DEMO && <div className="account-wrap" ref={menuRef}>
           <button
             className={`account-btn${menuOpen ? ' open' : ''}`}
             onClick={() => setMenuOpen((v) => !v)}
@@ -175,7 +179,7 @@ function AppHeader() {
               </button>
             </div>
           )}
-        </div>
+        </div>}
       </div>
     </header>
   )

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback } from 'react'
+import { LOCAL_DEMO, LOCAL_DEMO_MAX_BYTES } from '@/lib/localDemo'
 import { useDocumentStore } from '@/store/useDocumentStore'
 import { presignDocument, uploadToStorage, confirmDocument, deleteDocument } from '@/lib/api'
 import { fileTypeFromExtension, fileTypeToApi } from '@/lib/types'
@@ -52,6 +53,12 @@ export function useDocumentUpload() {
         id, title: file.name, fileType, status: 'uploading', progress: 0,
         hasConflict: false, scanned: false, pages: 1, addedAt: 'just now',
         size: file.size ? `${(file.size / 1024).toFixed(0)} KB` : '— KB',
+      }
+      if (LOCAL_DEMO && (!/\.(md|txt)$/i.test(file.name) || file.size > LOCAL_DEMO_MAX_BYTES)) {
+        setDocuments((prev) => [{ ...optimistic, status: 'failed', progress: undefined,
+          failReason: 'Use a TXT or Markdown file up to 256 KiB in the local demo.',
+        }, ...prev])
+        continue
       }
       setDocuments((prev) => [optimistic, ...prev])
 

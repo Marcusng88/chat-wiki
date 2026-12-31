@@ -1,6 +1,7 @@
 'use client'
 
 import { useRef, useState } from 'react'
+import { LOCAL_DEMO } from '@/lib/localDemo'
 import { Upload } from './Icons'
 
 interface Props {
@@ -37,10 +38,11 @@ export default function UploadZone({ onFiles }: Props) {
     >
       <div className="uz-icon"><Upload /></div>
       <div className="uz-title">drop files or <strong>browse</strong></div>
-      <div className="uz-sub">pdf · md · txt · pptx · img</div>
+      <div className="uz-sub">{LOCAL_DEMO ? 'md · txt · up to 256 KiB per file' : 'pdf · md · txt · pptx · img'}</div>
       <input
         ref={inputRef}
         type="file"
+        accept={LOCAL_DEMO ? '.md,.txt' : undefined}
         multiple
         hidden
         onChange={(e) => handle(e.target.files)}

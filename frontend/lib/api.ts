@@ -1,8 +1,10 @@
 import { createClient } from './supabase'
+import { LOCAL_DEMO, LOCAL_DEMO_API, LOCAL_DEMO_TOKEN } from './localDemo'
 
-export const BACKEND = (process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+export const BACKEND = LOCAL_DEMO ? LOCAL_DEMO_API : (process.env.NEXT_PUBLIC_BACKEND_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 
 export async function requireSession() {
+  if (LOCAL_DEMO) return { access_token: LOCAL_DEMO_TOKEN, user: { id: LOCAL_DEMO_TOKEN } }
   const { data: { session }, error } = await createClient().auth.getSession()
   if (error) throw error
   if (!session?.access_token) throw new Error('Not authenticated')
