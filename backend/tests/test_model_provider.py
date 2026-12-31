@@ -81,6 +81,39 @@ def test_provider_selection_and_embeddings(provider):
         provider.get_embeddings()
 
 
+def test_luna_sends_custom_tools_to_responses_api(provider):
+    def inspect(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert request.url.path == "/v1/responses"
+        assert body["model"] == "gpt-6-luna"
+        assert body["reasoning"] == {"effort": "low"}
+        assert body["tools"][0]["name"] == "lookup"
+        assert body["tools"][0]["type"] == "function"
+        assert "temperature" not in body
+        return httpx.Response(200, json={
+            "id": "resp_fixture", "object": "response", "created_at": 0,
+            "model": "gpt-6-luna", "status": "completed",
+            "output": [{
+                "type": "function_call", "id": "fc_fixture", "call_id": "call_fixture",
+                "name": "lookup", "arguments": json.dumps({"query": "demo note"}),
+            }],
+        })
+
+    def lookup(query: str) -> str:
+        """Look up source material."""
+        return query
+
+    provider.settings.llm_model = "openai:gpt-6-luna"
+    model = provider.get_llm().models[0]
+    with httpx.Client(transport=httpx.MockTransport(inspect)) as client:
+        # Exercise serialization through the OpenAI SDK without sending a real request.
+        model.root_client._client = client
+        message = model.bind_tools([lookup]).invoke("Find the source")
+    assert message.tool_calls == [
+        {"name": "lookup", "args": {"query": "demo note"}, "id": "call_fixture", "type": "tool_call"}
+    ]
+
+
 @pytest.mark.parametrize(
     "primary,fallback,missing_key,error",
     [

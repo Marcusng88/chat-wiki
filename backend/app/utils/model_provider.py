@@ -20,6 +20,15 @@ _HARNESS_PROFILE = HarnessProfile(
 
 
 def _openai_model(model: str, api_key: str, temperature: float) -> BaseChatModel:
+    if model == "gpt-6-luna":
+        return ChatOpenAI(
+            model=model,
+            api_key=api_key,
+            use_responses_api=True,
+            reasoning={"effort": "low"},
+            timeout=_TIMEOUT_SECONDS,
+            max_retries=0,
+        )
     return ChatOpenAI(
         model=model,
         api_key=api_key,
